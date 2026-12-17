@@ -37,10 +37,11 @@ describe("마이페이지의 가입 마무리 확인 (auth.api#42)", () => {
     await waitFor(() => expect(replaceLocation).toHaveBeenCalledWith("/onboarding"));
   });
 
-  it("마친 회원은 그대로 마이페이지를 본다", async () => {
+  it("마친 회원은 그대로 마이페이지를 보고 내 리뷰 링크로 이동할 수 있다", async () => {
     mockApis(() => json({ required: false }));
     render(<MyPage />);
     expect(await screen.findByText("이메일: social@example.com")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "내 리뷰" })).toHaveAttribute("href", "/reviews");
     expect(replaceLocation).not.toHaveBeenCalled();
   });
 
