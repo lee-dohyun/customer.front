@@ -109,7 +109,8 @@ function SignupForm() {
         return;
       }
       if (res.status === 409) {
-        setError(MESSAGES.emailTaken);
+        const message = await readErrorMessage(res);
+        setError(message ?? MESSAGES.emailTaken);
         return;
       }
       if (res.status === 400) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { toE164, type PhoneNormalization } from "@/lib/phone";
 import { readErrorMessage } from "@/lib/http";
 
@@ -65,6 +65,8 @@ const COUNTRY_DIAL_CODES: ReadonlyArray<readonly [region: string, dialCode: stri
 
 const DEFAULT_REGION = "KR";
 
+const RESEND_COOLDOWN_SECONDS = 60;
+
 /** 앱에 로케일 라우팅(#103)이 아직 없어서, 그전까지 국가명 표기에 쓸 기본 언어. */
 const DEFAULT_DISPLAY_LANGUAGE = "ko";
 
@@ -111,6 +113,17 @@ export function usePhoneVerification() {
   const [otpError, setOtpError] = useState("");
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSeconds]);
 
   // 브라우저 언어/지역으로 초깃값을 다듬는다. 서버 렌더와 하이드레이션은 getServerSnapshot(null)로
   // 위의 상수를 그리고, 하이드레이션 뒤에 브라우저 값으로 다시 그린다 — 예전엔 마운트 후 effect 에서
@@ -138,10 +151,11 @@ export function usePhoneVerification() {
 
   // 번호(또는 국가)를 바꾸면 이전 인증은 무효화 — 다른 번호로 다시 인증해야 함
   const resetVerification = () => {
-    if (otpSent || otpVerified) {
+    if (otpSent || otpVerified || cooldownSeconds > 0) {
       setOtpSent(false);
       setOtpVerified(false);
       setOtpCode("");
+      setCooldownSeconds(0);
     }
   };
 
@@ -171,7 +185,14 @@ export function usePhoneVerification() {
       });
       if (res.ok) {
         setOtpSent(true);
+        setCooldownSeconds(RESEND_COOLDOWN_SECONDS);
         return;
+      }
+      if (res.status === 429) {
+        const retryAfter = Number(res.headers.get("Retry-After"));
+        if (Number.isFinite(retryAfter) && retryAfter > 0) {
+          setCooldownSeconds(Math.ceil(retryAfter));
+        }
       }
       // 번호가 유효한지는 백엔드(libphonenumber)가 판정하고, 그 사유도 요청 로케일에 맞춰
       // 문장으로 내려준다 — 프론트에서 형식을 다시 따지지 않고 그대로 보여준다.
@@ -204,6 +225,7 @@ export function usePhoneVerification() {
       });
       if (res.ok) {
         setOtpVerified(true);
+        setCooldownSeconds(0);
         return;
       }
       const message = await readErrorMessage(res);
@@ -225,6 +247,7 @@ export function usePhoneVerification() {
   const expire = () => {
     setOtpVerified(false);
     setOtpSent(false);
+    setCooldownSeconds(0);
   };
 
   return {
@@ -237,6 +260,7 @@ export function usePhoneVerification() {
     otpError,
     otpSending,
     otpVerifying,
+    cooldownSeconds,
     setOtpCode,
     changePhone,
     changeRegion,
@@ -251,14 +275,28 @@ export type PhoneVerification = ReturnType<typeof usePhoneVerification>;
 
 function sendButtonLabel(verification: PhoneVerification): string {
   if (verification.otpVerified) return MESSAGES.otpVerified;
+  if (verification.otpSending) return MESSAGES.sendingOtp;
+  if (verification.cooldownSeconds > 0) {
+    return `${MESSAGES.resendOtp} (${verification.cooldownSeconds}s)`;
+  }
   if (verification.otpSent) return MESSAGES.resendOtp;
-  return verification.otpSending ? MESSAGES.sendingOtp : MESSAGES.sendOtp;
+  return MESSAGES.sendOtp;
 }
 
 /** {@link usePhoneVerification} 의 입력 칸들. 폼 안에 그대로 넣는다. */
 export function PhoneVerificationFields({ verification }: Readonly<{ verification: PhoneVerification }>) {
-  const { phone, region, countryOptions, otpSent, otpCode, otpVerified, otpError, otpSending, otpVerifying } =
-    verification;
+  const {
+    phone,
+    region,
+    countryOptions,
+    otpSent,
+    otpCode,
+    otpVerified,
+    otpError,
+    otpSending,
+    otpVerifying,
+    cooldownSeconds,
+  } = verification;
 
   return (
     <>
@@ -295,7 +333,7 @@ export function PhoneVerificationFields({ verification }: Readonly<{ verificatio
             type="button"
             className="btn btn-secondary"
             onClick={verification.sendOtp}
-            disabled={otpSending || otpVerified || !phone}
+            disabled={otpSending || otpVerified || cooldownSeconds > 0 || !phone}
             style={{ flexShrink: 0, whiteSpace: "nowrap" }}
           >
             {sendButtonLabel(verification)}
