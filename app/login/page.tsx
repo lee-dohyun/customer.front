@@ -77,7 +77,8 @@ function LoginForm() {
     const state = crypto.randomUUID();
     document.cookie = `oauth_state=${state}; path=/; max-age=300; SameSite=Lax; Secure`;
     const redirectUri = encodeURIComponent(window.location.origin + "/api/auth/callback");
-    const authUrl = `${keycloakUrl}/realms/customer/protocol/openid-connect/auth?client_id=auth-api-backend&response_type=code&kc_idp_hint=${provider}&redirect_uri=${redirectUri}&state=${state}`;
+    // Keycloak /userinfo 호출 시 Access Token 에 openid 스코프가 없으면 403 이 반환된다 (customer.front#95).
+    const authUrl = `${keycloakUrl}/realms/customer/protocol/openid-connect/auth?client_id=auth-api-backend&response_type=code&scope=openid%20email%20profile&kc_idp_hint=${provider}&redirect_uri=${redirectUri}&state=${state}`;
     window.location.href = authUrl;
   };
 
