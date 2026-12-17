@@ -167,6 +167,10 @@ export default function MyPage() {
                 <BlueprintCorners />
                 내 리뷰
               </a>
+              <a href="/inquiries" className="btn btn-secondary blueprint">
+                <BlueprintCorners />
+                1:1 문의
+              </a>
               <button onClick={handleLogout} className="btn btn-secondary blueprint">
                 <BlueprintCorners />
                 로그아웃
