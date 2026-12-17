@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Logo } from "@posselect/ui";
 
 const STORE_HOME_URL = "https://www.posselect.com";
@@ -10,6 +11,10 @@ const STORE_HOME_URL = "https://www.posselect.com";
  *
  * 예상치 못한 런타임/렌더링 오류가 발생했을 때 Next 기본 500 화면 대신
  * 재시도 및 홈 이동 동선을 제공한다.
+ *
+ * @author leedohyun
+ * @since 2026-12-17
+ * @see {@link https://github.com/lee-dohyun/gateway/issues/400}
  */
 export default function ErrorBoundary({
   error,
@@ -18,12 +23,26 @@ export default function ErrorBoundary({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const router = useRouter();
+  const [isRetrying, startRetry] = useTransition();
+
   useEffect(() => {
     console.error("[Customer/ErrorBoundary] 페이지 렌더 실패:", {
       digest: error.digest,
       message: error.message,
     });
   }, [error]);
+
+  /**
+   * 서버 컴포넌트에서 던진 예외는 `reset()`만으로는 캐시된 RSC 페이로드를 다시 그려
+   * 같은 오류가 재현되므로 `router.refresh()`를 함께 호출한다.
+   */
+  const retry = () => {
+    startRetry(() => {
+      router.refresh();
+      reset();
+    });
+  };
 
   return (
     <main
@@ -120,9 +139,10 @@ export default function ErrorBoundary({
           <button
             type="button"
             className="btn btn-primary btn-block"
-            onClick={() => reset()}
+            onClick={retry}
+            disabled={isRetrying}
           >
-            다시 시도
+            {isRetrying ? "다시 불러오는 중…" : "다시 시도"}
           </button>
           <a href={STORE_HOME_URL} className="btn btn-secondary btn-block">
             홈으로 이동
