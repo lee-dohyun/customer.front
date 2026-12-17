@@ -1,0 +1,48 @@
+import { describe, it, expect } from "vitest";
+import { resolveAuthError, type AuthErrorReason } from "./auth-error";
+
+describe("resolveAuthError", () => {
+  const cases: Array<{ reason: AuthErrorReason; expectedTitle: string }> = [
+    { reason: "access_denied", expectedTitle: "로그인이 취소되었습니다" },
+    { reason: "invalid_state", expectedTitle: "로그인 요청이 만료되었습니다" },
+    { reason: "token_exchange_failed", expectedTitle: "인증 처리에 실패했습니다" },
+    { reason: "sync_failed", expectedTitle: "계정 정보를 불러오지 못했습니다" },
+    { reason: "oauth_error", expectedTitle: "소셜 로그인 중 오류가 발생했습니다" },
+  ];
+
+  it.each(cases)(
+    "알려진 reason($reason)에 대해 전용 한글 안내 문구를 반환한다",
+    ({ reason, expectedTitle }) => {
+      const info = resolveAuthError(reason);
+      expect(info.code).toBe(reason);
+      expect(info.title).toBe(expectedTitle);
+      expect(info.description.length).toBeGreaterThan(0);
+    },
+  );
+
+  it("누락되거나 빈 reason은 안전한 기본 오류(oauth_error)로 폴백한다", () => {
+    for (const input of [undefined, null, "", "   "]) {
+      const info = resolveAuthError(input);
+      expect(info.code).toBe("oauth_error");
+      expect(info.title).toBe("소셜 로그인 중 오류가 발생했습니다");
+    }
+  });
+
+  it("알 수 없는 reason이나 XSS 페이로드가 들어와도 원문을 노출하지 않고 기본 오류로 폴백한다", () => {
+    const raw = "<script>alert(1)</script>";
+    const info = resolveAuthError(raw);
+    expect(info.code).toBe("oauth_error");
+    expect(info.title).not.toContain(raw);
+    expect(info.description).not.toContain(raw);
+  });
+
+  it("프로토타입 체인 키(toString, constructor 등)는 안전하게 폴백한다", () => {
+    expect(resolveAuthError("toString").code).toBe("oauth_error");
+    expect(resolveAuthError("constructor").code).toBe("oauth_error");
+  });
+
+  it("배열 형태 쿼리 파라미터에서는 첫 번째 값을 해석한다", () => {
+    const info = resolveAuthError(["invalid_state", "access_denied"]);
+    expect(info.code).toBe("invalid_state");
+  });
+});
