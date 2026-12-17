@@ -1,0 +1,31 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import ErrorBoundary from "./error";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("앱 전역 에러 바운더리(app/error.tsx)", () => {
+  it("다시 시도 버튼을 누르면 reset 콜백을 호출하고 홈으로 이동 링크를 제공한다", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const reset = vi.fn();
+    const err = Object.assign(new Error("boom"), { digest: "DIGEST-123" });
+
+    render(<ErrorBoundary error={err} reset={reset} />);
+
+    expect(
+      screen.getByRole("heading", { name: "일시적인 오류가 발생했습니다" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("오류 코드: DIGEST-123")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(reset).toHaveBeenCalledTimes(1);
+
+    expect(screen.getByRole("link", { name: "홈으로 이동" })).toHaveAttribute(
+      "href",
+      "https://www.posselect.com",
+    );
+  });
+});
