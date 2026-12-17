@@ -158,10 +158,14 @@ export default function MyPage() {
             <BlueprintCorners />
             <p style={{ margin: 0 }}>이메일: {me.email}</p>
             <p style={{ margin: 0 }}>권한: {me.role}</p>
-            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
               <a href="/mypage/addresses" className="btn btn-secondary blueprint">
                 <BlueprintCorners />
                 배송지 관리
+              </a>
+              <a href="/reviews" className="btn btn-secondary blueprint">
+                <BlueprintCorners />
+                내 리뷰
               </a>
               <button onClick={handleLogout} className="btn btn-secondary blueprint">
                 <BlueprintCorners />
