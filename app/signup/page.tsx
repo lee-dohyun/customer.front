@@ -4,6 +4,7 @@ import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Logo } from "@posselect/ui";
 import { readErrorMessage } from "@/lib/http";
+import { PASSWORD_RULE_HINT, validatePassword } from "@/lib/password";
 import { AgreementChecks, AgreementDialog, useAgreements } from "../components/Agreements";
 import { PhoneVerificationFields, usePhoneVerification } from "../components/PhoneVerification";
 
@@ -19,7 +20,7 @@ const MESSAGES = {
   emailLabel: "이메일",
   emailPlaceholder: "you@example.com",
   passwordLabel: "비밀번호",
-  passwordPlaceholder: "영문/숫자/특수문자 조합 8자 이상",
+  passwordPlaceholder: PASSWORD_RULE_HINT,
   passwordConfirmLabel: "비밀번호 확인",
   nameLabel: "이름",
   namePlaceholder: "홍길동",
@@ -72,6 +73,11 @@ function SignupForm() {
     setError("");
     if (!email || !password || !name) {
       setError(MESSAGES.requiredFieldsMissing);
+      return;
+    }
+    const passwordError = validatePassword(password, email);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
     if (password !== passwordConfirm) {
