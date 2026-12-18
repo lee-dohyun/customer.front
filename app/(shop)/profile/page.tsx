@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BlueprintCorners } from "@posselect/ui";
+import { PASSWORD_RULE_HINT, readPasswordPolicyViolation, validatePassword } from "@/lib/password";
 
 type Me = { email: string; name: string };
 
@@ -39,7 +40,17 @@ export default function ProfilePage() {
     const body: { email?: string; name?: string; password?: string } = {};
     if (me && email !== me.email) body.email = email;
     if (me && name !== me.name) body.name = name;
-    if (password) body.password = password;
+    if (password) {
+      // auth.api 는 비밀번호를 이메일보다 먼저 바꾸므로 서버는 지금 아이디(me.email)와 비교한다.
+      // 이메일도 바꾸는 중이면 새 이메일과도 같지 않게 막는다.
+      const passwordError =
+        validatePassword(password, me?.email ?? "") ?? validatePassword(password, email);
+      if (passwordError) {
+        setError(passwordError);
+        return;
+      }
+      body.password = password;
+    }
 
     if (Object.keys(body).length === 0) {
       setMessage("변경된 내용이 없습니다.");
@@ -63,7 +74,8 @@ export default function ProfilePage() {
           setMessage("정보가 수정되었습니다.");
         }
       } else {
-        setError("정보 수정에 실패했습니다.");
+        const policyMessage = await readPasswordPolicyViolation(res);
+        setError(policyMessage ?? "정보 수정에 실패했습니다.");
       }
     } catch {
       setError("정보 수정 중 오류가 발생했습니다.");
@@ -138,7 +150,7 @@ export default function ProfilePage() {
               className="input"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="변경하지 않으려면 비워두세요"
+              placeholder={`변경하지 않으려면 비워두세요 (${PASSWORD_RULE_HINT})`}
             />
           </div>
           {error && (

@@ -3,6 +3,7 @@
 import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Logo } from "@posselect/ui";
+import { PASSWORD_RULE_HINT, readPasswordPolicyViolation, validatePassword } from "@/lib/password";
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -24,6 +25,11 @@ function ResetPasswordForm() {
       setError("새 비밀번호를 입력하세요.");
       return;
     }
+    const passwordError = validatePassword(password, email);
+    if (passwordError) {
+      setError(passwordError);
+      return;
+    }
     if (password !== passwordConfirm) {
       setError("비밀번호가 일치하지 않습니다.");
       return;
@@ -36,9 +42,12 @@ function ResetPasswordForm() {
       });
       if (res.ok) {
         setDone(true);
-      } else {
-        setError("링크가 만료되었거나 이미 사용되었습니다. 비밀번호 찾기를 다시 시도해주세요.");
+        return;
       }
+      // 비밀번호 정책 위반(400 PASSWORD_POLICY_VIOLATION)이면 링크는 아직 유효하다 — 서버 문구를 보여 주고
+      // 다른 비밀번호로 다시 시도하게 한다. 그 밖의 400(본문 없음)은 토큰 만료·불일치다.
+      const policyMessage = await readPasswordPolicyViolation(res);
+      setError(policyMessage ?? "링크가 만료되었거나 이미 사용되었습니다. 비밀번호 찾기를 다시 시도해주세요.");
     } catch {
       setError("비밀번호 재설정 중 오류가 발생했습니다.");
     }
@@ -66,7 +75,7 @@ function ResetPasswordForm() {
                 id="password"
                 type="password"
                 className="input"
-                placeholder="••••••••"
+                placeholder={PASSWORD_RULE_HINT}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
