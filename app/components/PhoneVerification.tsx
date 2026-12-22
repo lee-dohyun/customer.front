@@ -297,6 +297,8 @@ export function PhoneVerificationFields({ verification }: Readonly<{ verificatio
     otpVerifying,
     cooldownSeconds,
   } = verification;
+  // 인증번호를 보내기 전 오류는 번호 칸, 보낸 뒤 오류는 인증번호 칸의 것이다.
+  const phoneError = Boolean(otpError) && !otpSent;
 
   return (
     <>
@@ -328,6 +330,8 @@ export function PhoneVerificationFields({ verification }: Readonly<{ verificatio
             onChange={(e) => verification.changePhone(e.target.value)}
             disabled={otpVerified}
             required
+            aria-invalid={phoneError || undefined}
+            aria-describedby={phoneError ? "phone-hint phone-otp-error" : "phone-hint"}
           />
           <button
             type="button"
@@ -339,7 +343,7 @@ export function PhoneVerificationFields({ verification }: Readonly<{ verificatio
             {sendButtonLabel(verification)}
           </button>
         </div>
-        <p style={{ color: "var(--color-neutral-700)", fontSize: 12, marginTop: 6 }}>{MESSAGES.phoneHint}</p>
+        <p id="phone-hint" style={{ color: "var(--color-neutral-700)", fontSize: 12, marginTop: 6 }}>{MESSAGES.phoneHint}</p>
       </div>
 
       {otpSent && !otpVerified && (
@@ -356,6 +360,8 @@ export function PhoneVerificationFields({ verification }: Readonly<{ verificatio
               value={otpCode}
               onChange={(e) => verification.setOtpCode(e.target.value)}
               maxLength={6}
+              aria-invalid={otpError ? true : undefined}
+              aria-describedby={otpError ? "phone-otp-error" : undefined}
             />
             <button
               type="button"
@@ -371,11 +377,11 @@ export function PhoneVerificationFields({ verification }: Readonly<{ verificatio
       )}
 
       {otpVerified && (
-        <div style={{ color: "var(--color-success, #1a7f37)", fontSize: 12.5, marginBottom: 12 }}>
+        <div role="status" style={{ color: "var(--color-success, #1a7f37)", fontSize: 12.5, marginBottom: 12 }}>
           {MESSAGES.otpVerifiedNotice}
         </div>
       )}
-      {otpError && <div style={{ color: "var(--color-danger)", fontSize: 12.5, marginBottom: 12 }}>{otpError}</div>}
+      {otpError && <div id="phone-otp-error" role="alert" style={{ color: "var(--color-danger)", fontSize: 12.5, marginBottom: 12 }}>{otpError}</div>}
     </>
   );
 }

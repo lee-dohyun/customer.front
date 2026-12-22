@@ -42,6 +42,8 @@ const MESSAGES = {
   login: "로그인",
 } as const;
 
+type SignupField = "email" | "password" | "passwordConfirm" | "name";
+
 /**
  * 회원가입 폼 컴포넌트
  *
@@ -62,39 +64,50 @@ function SignupForm() {
   const phoneVerification = usePhoneVerification();
   const agreements = useAgreements();
   const [error, setError] = useState("");
+  // 오류가 가리키는 입력칸. 그 칸만 aria-describedby 로 오류 문구에 잇는다(gateway#421).
+  const [errorField, setErrorField] = useState<SignupField | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [done, setDone] = useState(false);
 
   const searchParams = useSearchParams();
   const redirectUri = searchParams.get("redirect_uri") || "/mypage";
 
+  const fail = (message: string, field: SignupField | null = null) => {
+    setError(message);
+    setErrorField(field);
+  };
+
+  const errorPropsFor = (field: SignupField) =>
+    error && errorField === field ? { "aria-invalid": true, "aria-describedby": "signup-error" } : {};
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
-    if (!email || !password || !name) {
-      setError(MESSAGES.requiredFieldsMissing);
+    fail("");
+    const missing = (Object.entries({ email, password, name }) as [SignupField, string][]).find(([, value]) => !value);
+    if (missing) {
+      fail(MESSAGES.requiredFieldsMissing, missing[0]);
       return;
     }
     const passwordError = validatePassword(password, email);
     if (passwordError) {
-      setError(passwordError);
+      fail(passwordError, "password");
       return;
     }
     if (password !== passwordConfirm) {
-      setError(MESSAGES.passwordMismatch);
+      fail(MESSAGES.passwordMismatch, "passwordConfirm");
       return;
     }
     if (!phoneVerification.otpVerified) {
-      setError(MESSAGES.phoneNotVerified);
+      fail(MESSAGES.phoneNotVerified);
       return;
     }
     if (!agreements.requiredAgreed) {
-      setError(MESSAGES.agreementsRequired);
+      fail(MESSAGES.agreementsRequired);
       return;
     }
     const normalized = phoneVerification.normalize();
     if (normalized.error) {
-      setError(normalized.error);
+      fail(normalized.error);
       return;
     }
     setIsSubmitting(true);
@@ -116,7 +129,7 @@ function SignupForm() {
       }
       if (res.status === 409) {
         const message = await readErrorMessage(res);
-        setError(message ?? MESSAGES.emailTaken);
+        fail(message ?? MESSAGES.emailTaken, "email");
         return;
       }
       if (res.status === 400) {
@@ -125,15 +138,15 @@ function SignupForm() {
         // 인증 만료일 때만 인증 단계를 되돌리고, 다른 입력 오류로 인증을 날리진 않는다.
         if (message === "PHONE_NOT_VERIFIED") {
           phoneVerification.expire();
-          setError(MESSAGES.phoneVerificationExpired);
+          fail(MESSAGES.phoneVerificationExpired);
           return;
         }
-        setError(message ?? MESSAGES.signupFailed);
+        fail(message ?? MESSAGES.signupFailed);
         return;
       }
-      setError(MESSAGES.signupFailed);
+      fail(MESSAGES.signupFailed);
     } catch {
-      setError(MESSAGES.signupFailed);
+      fail(MESSAGES.signupFailed);
     } finally {
       setIsSubmitting(false);
     }
@@ -142,12 +155,12 @@ function SignupForm() {
   if (done) {
     const loginUrl = `/login?redirect_uri=${encodeURIComponent(redirectUri)}`;
     return (
-      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--color-bg)" }}>
+      <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--color-bg)" }}>
         <div style={{ maxWidth: 420, width: "100%", padding: "36px 32px", border: "1px solid var(--color-divider)", textAlign: "center" }}>
           <div style={{ display: "flex", justifyContent: "center", marginBottom: 24 }}>
             <Logo size={24} />
           </div>
-          <h2 style={{ marginBottom: 8 }}>{MESSAGES.doneTitle}</h2>
+          <h1 className="heading-lg" style={{ marginBottom: 8 }}>{MESSAGES.doneTitle}</h1>
           <p style={{ color: "var(--color-neutral-700)", fontSize: 14, marginBottom: 24 }}>
             {MESSAGES.doneBody(email)}
           </p>
@@ -155,16 +168,17 @@ function SignupForm() {
             {MESSAGES.goToLogin}
           </a>
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--color-bg)", padding: "40px 0" }}>
+    <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--color-bg)", padding: "40px 0" }}>
       <div style={{ maxWidth: 420, width: "100%", padding: "36px 32px", border: "1px solid var(--color-divider)" }}>
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 24 }}>
           <Logo size={24} />
         </div>
+        <h1 className="sr-only">회원가입</h1>
 
         <form onSubmit={handleSubmit}>
           <div className="field" style={{ marginBottom: 12 }}>
@@ -177,6 +191,7 @@ function SignupForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
+              {...errorPropsFor("email")}
             />
           </div>
           <div className="field" style={{ marginBottom: 12 }}>
@@ -189,6 +204,7 @@ function SignupForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
+              {...errorPropsFor("password")}
             />
           </div>
           <div className="field" style={{ marginBottom: 12 }}>
@@ -201,6 +217,7 @@ function SignupForm() {
               value={passwordConfirm}
               onChange={(e) => setPasswordConfirm(e.target.value)}
               required
+              {...errorPropsFor("passwordConfirm")}
             />
           </div>
           <div className="field" style={{ marginBottom: 12 }}>
@@ -213,6 +230,7 @@ function SignupForm() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
+              {...errorPropsFor("name")}
             />
           </div>
 
@@ -222,7 +240,7 @@ function SignupForm() {
 
           <AgreementChecks agreements={agreements} />
 
-          {error && <div style={{ color: "var(--color-danger)", fontSize: 13, marginBottom: 16 }}>{error}</div>}
+          {error && <div id="signup-error" role="alert" style={{ color: "var(--color-danger)", fontSize: 13, marginBottom: 16 }}>{error}</div>}
 
           <button type="submit" className="btn btn-primary btn-block" disabled={!phoneVerification.otpVerified || isSubmitting}>
             {isSubmitting ? MESSAGES.submitting : MESSAGES.submit}
@@ -238,7 +256,7 @@ function SignupForm() {
       </div>
 
       <AgreementDialog agreements={agreements} />
-    </div>
+    </main>
   );
 }
 

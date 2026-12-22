@@ -149,9 +149,9 @@ export default function MyPage() {
   };
 
   return (
-    <div style={{ maxWidth: 480, margin: "80px auto", padding: 32 }}>
-      <h2>마이페이지 (JWT 활성 상태에서만 진입 가능)</h2>
-      {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
+    <main style={{ maxWidth: 480, margin: "80px auto", padding: 32 }}>
+      <h1 className="heading-lg">마이페이지 (JWT 활성 상태에서만 진입 가능)</h1>
+      {error && <p role="alert" style={{ color: "var(--color-danger)" }}>{error}</p>}
       {me && (
         <>
           <div className="card blueprint elev-sm" style={{ marginBottom: 24 }}>
@@ -198,7 +198,7 @@ export default function MyPage() {
             </div>
           )}
 
-          <h3 style={{ marginTop: 32 }}>주문내역</h3>
+          <h2 className="heading-md" style={{ marginTop: 32 }}>주문내역</h2>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 8 }}>
             {ORDER_PERIODS.map((p) => (
               <button
@@ -225,6 +225,7 @@ export default function MyPage() {
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center",
+                    gap: 8,
                     padding: "10px 0",
                     borderBottom: "1px solid var(--color-divider)",
                   }}
@@ -233,7 +234,7 @@ export default function MyPage() {
                     주문 #{order.id} · {serverTime(order.createdAt).toLocaleDateString()} · 상품{" "}
                     {order.itemCount}종
                   </a>
-                  <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, whiteSpace: "nowrap" }}>
                     {order.totalPrice.toLocaleString()}원
                     <Tag variant={orderStatusVariant[order.status] ?? "neutral"}>
                       {orderStatusLabel[order.status] ?? order.status}
@@ -249,7 +250,7 @@ export default function MyPage() {
             </button>
           )}
 
-          <h3 id="wishlist" style={{ marginTop: 32 }}>내 찜 목록</h3>
+          <h2 id="wishlist" className="heading-md" style={{ marginTop: 32 }}>내 찜 목록</h2>
           {wishlists.length === 0 ? (
             <p className="text-muted">찜한 상품이 없습니다.</p>
           ) : (
@@ -270,8 +271,9 @@ export default function MyPage() {
                   </a>
                   <button 
                     onClick={() => removeWishlist(item.productId)}
+                    aria-label={`${item.productName} 삭제`}
                     className="btn btn-ghost"
-                    style={{ color: "var(--color-danger)", padding: "4px 8px" }}
+                    style={{ color: "var(--color-danger)", padding: "4px 8px", flexShrink: 0 }}
                   >
                     삭제
                   </button>
@@ -289,7 +291,7 @@ export default function MyPage() {
           )}
         </>
       )}
-    </div>
+    </main>
   );
 }
 

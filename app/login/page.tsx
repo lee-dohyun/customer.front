@@ -82,12 +82,18 @@ function LoginForm() {
     window.location.href = authUrl;
   };
 
+  // 어느 칸이 틀렸는지는 서버가 알려 주지 않으므로(계정 존재 노출 방지) 두 칸을 함께 오류 문구에 잇는다.
+  const errorProps = error && !needsVerification
+    ? { "aria-invalid": true, "aria-describedby": "login-error" }
+    : {};
+
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--color-bg)" }}>
+    <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--color-bg)" }}>
       <div style={{ maxWidth: 420, width: "100%", padding: "36px 32px", border: "1px solid var(--color-divider)" }}>
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 24 }}>
           <Logo size={24} />
         </div>
+        <h1 className="sr-only">로그인</h1>
 
         <form onSubmit={handleSubmit}>
           <div className="field" style={{ marginBottom: 12 }}>
@@ -100,6 +106,7 @@ function LoginForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
+              {...errorProps}
             />
           </div>
           <div className="field" style={{ marginBottom: 12 }}>
@@ -112,6 +119,7 @@ function LoginForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
+              {...errorProps}
             />
           </div>
 
@@ -125,11 +133,11 @@ function LoginForm() {
           </label>
 
           {error && (
-            <div style={{ color: "var(--color-danger)", fontSize: 13, marginBottom: 16 }}>{error}</div>
+            <div id="login-error" role="alert" style={{ color: "var(--color-danger)", fontSize: 13, marginBottom: 16 }}>{error}</div>
           )}
           {needsVerification &&
             (resent ? (
-              <div style={{ color: "var(--color-accent)", fontSize: 13, marginBottom: 16 }}>
+              <div role="status" style={{ color: "var(--color-accent)", fontSize: 13, marginBottom: 16 }}>
                 인증 메일을 다시 보냈습니다. 메일함을 확인해주세요.
               </div>
             ) : (
@@ -207,7 +215,7 @@ function LoginForm() {
           </button>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
