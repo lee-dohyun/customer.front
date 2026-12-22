@@ -22,3 +22,32 @@ export function withHash(url: string, hash: string): string {
   if (hash.length <= 1 || url.includes("#")) return url;
   return url + hash;
 }
+
+const DEFAULT_AFTER_LOGIN = "/mypage";
+const TRUSTED_DOMAIN = "posselect.com";
+
+/**
+ * 로그인 뒤 이동할 주소(`redirect_uri`)를 검사한다. 허용하지 않는 값이면 마이페이지 주소를 돌려준다.
+ *
+ * <p>이 값은 링크를 만든 사람이 마음대로 정할 수 있다. 검사 없이 이동하면 로그인 직후 외부 사이트로
+ * 보내지거나 `javascript:` 주소가 실행된다(customer.front#100).
+ *
+ * <p>허용: 같은 사이트의 상대 경로(`/` 로 시작), https 인 `posselect.com` 과 그 하위 도메인.
+ */
+export function safeRedirectUri(value: string | null): string {
+  if (!value) return DEFAULT_AFTER_LOGIN;
+  // 브라우저는 `\` 를 `/` 로 읽고 탭·줄바꿈은 지운다. `/\evil.com` 과 `/<탭>/evil.com` 이 `//evil.com` 이 된다.
+  if (/[\\\u0000-\u001f\u007f]/.test(value)) return DEFAULT_AFTER_LOGIN;
+  if (value.startsWith("/")) return value.startsWith("//") ? DEFAULT_AFTER_LOGIN : value;
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return DEFAULT_AFTER_LOGIN;
+  }
+  const trustedHost = url.hostname === TRUSTED_DOMAIN || url.hostname.endsWith(`.${TRUSTED_DOMAIN}`);
+  if (url.protocol !== "https:" || !trustedHost || url.username || url.password) return DEFAULT_AFTER_LOGIN;
+  // 검사한 주소와 실제로 이동하는 주소가 같도록 해석이 끝난 값을 돌려준다.
+  return url.href;
+}
