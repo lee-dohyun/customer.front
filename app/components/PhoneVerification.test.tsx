@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PhoneVerificationFields, usePhoneVerification } from "./PhoneVerification";
 
 function Harness() {
-  const verification = usePhoneVerification();
+  const verification = usePhoneVerification(true);
   return <PhoneVerificationFields verification={verification} />;
 }
 

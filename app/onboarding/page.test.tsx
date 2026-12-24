@@ -32,8 +32,11 @@ function mockAuthApi(options: { status: Response | (() => Response); complete?: 
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-async function verifyPhone() {
+const enterPhone = () =>
   fireEvent.change(screen.getByLabelText("휴대폰 번호"), { target: { value: "+82 10-1234-5678" } });
+
+/** 문자 인증이 켜진 서버가 거절한 뒤 열리는 인증 칸을 통과한다. */
+async function verifyPhone() {
   fireEvent.click(screen.getByRole("button", { name: "인증요청" }));
   fireEvent.change(await screen.findByLabelText("인증번호"), { target: { value: "123456" } });
   fireEvent.click(screen.getByRole("button", { name: "확인" }));
@@ -71,36 +74,37 @@ describe("가입 마무리(/onboarding)", () => {
     expect(screen.queryByLabelText("휴대폰 번호")).not.toBeInTheDocument();
   });
 
-  it("휴대폰 인증 전에는 완료 버튼이 눌리지 않는다", async () => {
-    mockAuthApi({ status: json({ required: true }) });
+  it("번호가 비어 있거나 형식이 틀리면 요청을 보내지 않는다", async () => {
+    const calls = mockAuthApi({ status: json({ required: true }) });
     render(<OnboardingPage />);
-    expect(await screen.findByRole("button", { name: "가입 완료" })).toBeDisabled();
+    fireEvent.change(await screen.findByLabelText("휴대폰 번호"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByLabelText("전체 동의"));
+    fireEvent.click(screen.getByRole("button", { name: "가입 완료" }));
+    expect(await screen.findByText("휴대폰 번호를 다시 확인해주세요.")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 
   it("필수 약관에 동의하지 않으면 요청을 보내지 않는다", async () => {
     const calls = mockAuthApi({ status: json({ required: true }) });
     render(<OnboardingPage />);
     await screen.findByLabelText("휴대폰 번호");
-    await verifyPhone();
+    enterPhone();
     fireEvent.click(screen.getByRole("button", { name: "가입 완료" }));
     expect(await screen.findByText("필수 약관에 동의해주세요.")).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST" && c.url === "/api/auth/onboarding")).toBe(false);
   });
 
-  it("인증한 번호와 동의 여부를 보내고, 성공하면 마이페이지로 간다", async () => {
+  it("번호와 동의 여부를 문자 인증 없이 보내고, 성공하면 마이페이지로 간다", async () => {
     const calls = mockAuthApi({ status: json({ required: true }) });
     render(<OnboardingPage />);
     await screen.findByLabelText("휴대폰 번호");
-    await verifyPhone();
+    enterPhone();
     fireEvent.click(screen.getByLabelText("(필수) 이용약관 동의"));
     fireEvent.click(screen.getByLabelText("(필수) 개인정보 수집 및 이용 동의"));
     fireEvent.click(screen.getByRole("button", { name: "가입 완료" }));
 
     await waitFor(() => expect(replaceLocation).toHaveBeenCalledWith("/mypage"));
-    // send-otp / verify-otp / onboarding 세 요청의 번호가 완전히 같아야 백엔드가 인증 이력을 찾는다.
     expect(calls.filter((c) => c.method === "POST").map((c) => [c.url, c.body])).toEqual([
-      ["/api/auth/phone/send-otp", { phoneNumber: "+821012345678" }],
-      ["/api/auth/phone/verify-otp", { phoneNumber: "+821012345678", code: "123456" }],
       [
         "/api/auth/onboarding",
         { phoneNumber: "+821012345678", agreeTerms: true, agreePrivacy: true, marketingOptIn: false },
@@ -112,7 +116,7 @@ describe("가입 마무리(/onboarding)", () => {
     const calls = mockAuthApi({ status: json({ required: true }) });
     render(<OnboardingPage />);
     await screen.findByLabelText("휴대폰 번호");
-    await verifyPhone();
+    enterPhone();
     fireEvent.click(screen.getByLabelText("전체 동의"));
     fireEvent.click(screen.getByRole("button", { name: "가입 완료" }));
 
@@ -120,18 +124,28 @@ describe("가입 마무리(/onboarding)", () => {
     expect(calls.at(-1)?.body).toMatchObject({ marketingOptIn: true });
   });
 
-  it("인증이 만료됐다는 응답이면 인증 단계를 되돌린다", async () => {
-    mockAuthApi({ status: json({ required: true }), complete: () => json({ error: "PHONE_NOT_VERIFIED" }, 400) });
+  it("서버가 문자 인증을 요구하면 인증 칸을 열고, 마치면 같은 번호로 다시 제출한다", async () => {
+    let attempts = 0;
+    const calls = mockAuthApi({
+      status: json({ required: true }),
+      complete: () =>
+        ++attempts === 1 ? json({ error: "PHONE_NOT_VERIFIED" }, 400) : new Response(null, { status: 200 }),
+    });
     render(<OnboardingPage />);
     await screen.findByLabelText("휴대폰 번호");
-    await verifyPhone();
+    enterPhone();
+    expect(screen.queryByRole("button", { name: "인증요청" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("전체 동의"));
     fireEvent.click(screen.getByRole("button", { name: "가입 완료" }));
 
-    expect(await screen.findByText("휴대폰 인증이 만료되었습니다. 다시 인증해주세요.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "인증요청" })).toBeEnabled();
+    expect(await screen.findByText("휴대폰 본인 인증을 완료해주세요.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "가입 완료" })).toBeDisabled();
-    expect(replaceLocation).not.toHaveBeenCalled();
+    await verifyPhone();
+    fireEvent.click(screen.getByRole("button", { name: "가입 완료" }));
+    await waitFor(() => expect(replaceLocation).toHaveBeenCalledWith("/mypage"));
+    // 세 요청의 번호가 완전히 같아야 백엔드가 인증 이력을 찾는다.
+    const phones = calls.filter((c) => c.method === "POST").map((c) => (c.body as { phoneNumber: string }).phoneNumber);
+    expect(new Set(phones)).toEqual(new Set(["+821012345678"]));
   });
 
   it("다른 계정이 쓰는 번호면 서버가 준 문구를 그대로 보여 준다", async () => {
@@ -141,7 +155,7 @@ describe("가입 마무리(/onboarding)", () => {
     });
     render(<OnboardingPage />);
     await screen.findByLabelText("휴대폰 번호");
-    await verifyPhone();
+    enterPhone();
     fireEvent.click(screen.getByLabelText("전체 동의"));
     fireEvent.click(screen.getByRole("button", { name: "가입 완료" }));
 

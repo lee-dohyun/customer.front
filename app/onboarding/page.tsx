@@ -10,7 +10,7 @@ import { PhoneVerificationFields, usePhoneVerification } from "../components/Pho
 /** 이 화면의 사용자 노출 문구(#103 이 붙으면 ko 메시지 카탈로그가 된다). 서버가 준 문구가 있으면 그것이 우선이다. */
 const MESSAGES = {
   title: "가입 마무리",
-  intro: "간편 로그인으로 처음 오셨습니다. 약관 동의와 휴대폰 본인 인증을 마치면 가입이 완료됩니다.",
+  intro: "간편 로그인으로 처음 오셨습니다. 약관에 동의하고 휴대폰 번호를 등록하면 가입이 완료됩니다.",
   checking: "가입 정보를 확인하는 중입니다...",
   statusFailed: "가입 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.",
   goToMypage: "마이페이지로 가기",
@@ -31,7 +31,7 @@ type Status = "checking" | "required" | "failed";
 /**
  * 소셜 로그인 회원의 가입 마무리 화면 (auth.api#42).
  *
- * <p>일반 가입은 필수 약관 동의와 휴대폰 본인 인증을 거쳐야 회원이 만들어지는데, 소셜 로그인은
+ * <p>일반 가입은 필수 약관 동의와 휴대폰 번호 등록을 거쳐야 회원이 만들어지는데, 소셜 로그인은
  * IdP 인증만으로 회원이 만들어진다. auth.api 의 로그인 콜백이 그런 회원(본인 인증 전화번호가 빈 회원)을
  * 마이페이지 대신 이 화면으로 보내고, 여기서 빠진 두 절차를 받아 `POST /api/auth/onboarding` 으로 넘긴다.
  *
@@ -90,7 +90,7 @@ export default function OnboardingPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (!phoneVerification.otpVerified) {
+    if (!phoneVerification.satisfied) {
       setError(MESSAGES.phoneNotVerified);
       return;
     }
@@ -129,7 +129,7 @@ export default function OnboardingPage() {
       // 서버가 요청 로케일에 맞춰 번역한 문장이라 그대로 보여 준다.
       if (message === "PHONE_NOT_VERIFIED") {
         phoneVerification.expire();
-        setError(MESSAGES.phoneVerificationExpired);
+        setError(phoneVerification.otpRequired ? MESSAGES.phoneVerificationExpired : MESSAGES.phoneNotVerified);
         return;
       }
       if (message === "AGREEMENTS_REQUIRED") {
@@ -178,7 +178,7 @@ export default function OnboardingPage() {
 
               {error && <div style={{ color: "var(--color-danger)", fontSize: 13, marginBottom: 16 }}>{error}</div>}
 
-              <button type="submit" className="btn btn-primary btn-block" disabled={!phoneVerification.otpVerified || isSubmitting}>
+              <button type="submit" className="btn btn-primary btn-block" disabled={!phoneVerification.satisfied || isSubmitting}>
                 {isSubmitting ? MESSAGES.submitting : MESSAGES.submit}
               </button>
             </form>
