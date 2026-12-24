@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { BlueprintCorners, Tag } from "@posselect/ui";
 import { ClaimSection, type Claim } from "./ClaimSection";
 import {
+  cancelReasonLabel,
   orderStatusLabel,
   orderStatusVariant,
   serverTime,
@@ -49,6 +50,8 @@ type OrderDetail = {
   items: OrderItem[];
   createdAt: string;
   paidAt: string | null;
+  expiresAt?: string | null;
+  cancelReason?: string | null;
   shipment: Shipment | null;
   claims: Claim[];
 };
@@ -101,6 +104,11 @@ export default function OrderDetailPage() {
           <p className="text-muted" style={{ marginTop: 0 }}>
             주문일시 {dateTime(order.createdAt)}
           </p>
+          {order.status === "CANCELLED" && cancelReasonLabel(order.cancelReason) && (
+            <p className="text-muted" role="note" style={{ marginTop: 0 }}>
+              {cancelReasonLabel(order.cancelReason)}
+            </p>
+          )}
 
           <section className="card blueprint elev-sm" style={{ marginBottom: 16 }}>
             <BlueprintCorners />

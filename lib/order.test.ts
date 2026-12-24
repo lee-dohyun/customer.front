@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { myOrdersUrl, periodRange, serverTime, trackingSearchUrl } from "./order";
+import { cancelReasonLabel, myOrdersUrl, periodRange, serverTime, trackingSearchUrl } from "./order";
 
 describe("serverTime", () => {
   it("오프셋 없는 order.api 시각은 UTC 로 읽는다 — UTC 15:00 은 한국 다음 날 0시", () => {
@@ -48,5 +48,17 @@ describe("trackingSearchUrl", () => {
     expect(trackingSearchUrl("CJ대한통운", "123456789012")).toBe(
       "https://search.naver.com/search.naver?query=CJ%EB%8C%80%ED%95%9C%ED%86%B5%EC%9A%B4%20123456789012",
     );
+  });
+});
+
+describe("cancelReasonLabel", () => {
+  it("PAYMENT_EXPIRED 는 자동 취소 안내 문구를 돌려준다", () => {
+    expect(cancelReasonLabel("PAYMENT_EXPIRED")).toBe("결제 유효기간 만료로 자동 취소");
+  });
+
+  it("일반 취소(null/기타 코드)는 null 을 돌려준다", () => {
+    expect(cancelReasonLabel(null)).toBeNull();
+    expect(cancelReasonLabel(undefined)).toBeNull();
+    expect(cancelReasonLabel("CUSTOMER_REQUEST")).toBeNull();
   });
 });

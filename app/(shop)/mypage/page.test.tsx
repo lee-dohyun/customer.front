@@ -53,3 +53,42 @@ describe("마이페이지의 가입 마무리 확인 (auth.api#42)", () => {
     expect(replaceLocation).not.toHaveBeenCalled();
   });
 });
+
+describe("마이페이지 주문 목록의 자동 취소 안내 (order.api#91)", () => {
+  it("PAYMENT_EXPIRED 취소 주문은 만료 안내를 표시하고 일반 취소 주문은 표시하지 않는다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/auth/onboarding") return json({ required: false });
+        if (url === "/api/auth/me") return json({ email: "social@example.com", role: "USER" });
+        if (url.startsWith("/api/orders/mine")) {
+          return json([
+            {
+              id: 101,
+              status: "CANCELLED",
+              totalPrice: 10000,
+              itemCount: 1,
+              createdAt: "2026-10-14T01:00:00",
+              cancelReason: "PAYMENT_EXPIRED",
+            },
+            {
+              id: 102,
+              status: "CANCELLED",
+              totalPrice: 20000,
+              itemCount: 1,
+              createdAt: "2026-10-14T02:00:00",
+              cancelReason: null,
+            },
+          ]);
+        }
+        if (url.startsWith("/api/wishlists")) return json({ content: [], last: true });
+        return new Response(null, { status: 404 });
+      }),
+    );
+
+    render(<MyPage />);
+    expect(await screen.findByText(/주문 #101/)).toBeInTheDocument();
+    expect(screen.getAllByText("결제 유효기간 만료로 자동 취소")).toHaveLength(1);
+    expect(screen.getByText(/주문 #102/)).toBeInTheDocument();
+  });
+});

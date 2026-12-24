@@ -4,7 +4,14 @@ import { useEffect, useState } from "react";
 import { BlueprintCorners, Tag } from "@posselect/ui";
 import { benefitText, nextGradeText, type MyGrade } from "@/lib/grade";
 import { replaceLocation } from "@/lib/navigation";
-import { myOrdersUrl, ORDER_PERIODS, orderStatusLabel, orderStatusVariant, serverTime } from "@/lib/order";
+import {
+  cancelReasonLabel,
+  myOrdersUrl,
+  ORDER_PERIODS,
+  orderStatusLabel,
+  orderStatusVariant,
+  serverTime,
+} from "@/lib/order";
 
 type Me = { email: string; role: string };
 
@@ -14,6 +21,8 @@ type OrderSummary = {
   totalPrice: number;
   itemCount: number;
   createdAt: string;
+  expiresAt?: string | null;
+  cancelReason?: string | null;
 };
 
 // 주문 목록은 10건씩 더 불러온다(gateway#321).
@@ -230,10 +239,17 @@ export default function MyPage() {
                     borderBottom: "1px solid var(--color-divider)",
                   }}
                 >
-                  <a href={`/mypage/orders/${order.id}`}>
-                    주문 #{order.id} · {serverTime(order.createdAt).toLocaleDateString()} · 상품{" "}
-                    {order.itemCount}종
-                  </a>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                    <a href={`/mypage/orders/${order.id}`}>
+                      주문 #{order.id} · {serverTime(order.createdAt).toLocaleDateString()} · 상품{" "}
+                      {order.itemCount}종
+                    </a>
+                    {order.status === "CANCELLED" && cancelReasonLabel(order.cancelReason) && (
+                      <span className="text-muted" style={{ fontSize: "0.85em" }}>
+                        {cancelReasonLabel(order.cancelReason)}
+                      </span>
+                    )}
+                  </div>
                   <span style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, whiteSpace: "nowrap" }}>
                     {order.totalPrice.toLocaleString()}원
                     <Tag variant={orderStatusVariant[order.status] ?? "neutral"}>

@@ -159,4 +159,18 @@ describe("주문 상세 (gateway#321)", () => {
       items: [{ orderItemId: 7, quantity: 1, exchangeVariantId: 202 }],
     });
   });
+
+  it("결제 유효기간 만료로 자동 취소된 주문은 사유를 표시하고 일반 취소 주문은 표시하지 않는다 (order.api#91)", async () => {
+    mockOrder(json({ ...base, status: "CANCELLED", shipment: null, paidAt: null, cancelReason: "PAYMENT_EXPIRED" }));
+    render(<OrderDetailPage />);
+
+    expect(await screen.findByText("결제 유효기간 만료로 자동 취소")).toBeInTheDocument();
+    cleanup();
+
+    mockOrder(json({ ...base, status: "CANCELLED", shipment: null, paidAt: null, cancelReason: null }));
+    render(<OrderDetailPage />);
+
+    expect(await screen.findByText("주문 #42")).toBeInTheDocument();
+    expect(screen.queryByText("결제 유효기간 만료로 자동 취소")).not.toBeInTheDocument();
+  });
 });

@@ -3,6 +3,16 @@
  * 여기서는 라벨과 조회 기간 계산만 한다.
  */
 
+export const CANCEL_REASON_PAYMENT_EXPIRED = "PAYMENT_EXPIRED";
+
+/** 주문 취소 사유 코드를 고객 표시 문구로 바꾼다. 알 수 없는 코드나 null 이면 null. */
+export function cancelReasonLabel(reason?: string | null): string | null {
+  if (reason === CANCEL_REASON_PAYMENT_EXPIRED) {
+    return "결제 유효기간 만료로 자동 취소";
+  }
+  return null;
+}
+
 export const orderStatusLabel: Record<string, string> = {
   CREATED: "결제 대기",
   PAID: "결제 완료",
