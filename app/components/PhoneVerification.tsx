@@ -88,7 +88,11 @@ function detectRegion(preferred: string | null): string | null {
 }
 
 /**
- * 휴대폰 본인 인증(국가 선택 → 번호 입력 → 인증번호 발송 → 확인)의 상태와 동작.
+ * 휴대폰 번호 입력과 문자 인증(국가 선택 → 번호 입력 → 인증번호 발송 → 확인)의 상태와 동작.
+ *
+ * <p>요금 문제로 문자 인증을 꺼 두어(lee-dohyun/gateway#437) 평소에는 번호만 받는다. 켜고 끄는 스위치는 auth.api 의
+ * `SMS_VERIFICATION_ENABLED` 하나뿐이다. 켜져 있으면 제출이 `PHONE_NOT_VERIFIED` 로 거절되고, 그때 {@link expire} 가
+ * 인증 칸을 연다. 문자 인증을 계속 켜 둘 거라면 `initiallyRequired` 기본값을 true 로 바꾼다.
  *
  * <p>회원가입(/signup)과 소셜 로그인 가입 마무리(/onboarding, auth.api#42)가 같이 쓴다. 두 화면이
  * 이 절차를 따로 구현하면 번호 정규화 규칙이 어긋나 "인증은 됐는데 제출에서 미인증"이 되는
@@ -103,7 +107,8 @@ function detectRegion(preferred: string | null): string | null {
  * @since 2026-10-02
  * @see {@link https://github.com/lee-dohyun/auth.api/issues/42}
  */
-export function usePhoneVerification() {
+export function usePhoneVerification(initiallyRequired = false) {
+  const [otpRequired, setOtpRequired] = useState(initiallyRequired);
   const [phone, setPhone] = useState("");
   // 사용자가 국가를 직접 고르기 전까지는 브라우저 언어로 감지한 값(없으면 기본값)을 쓴다.
   const [regionChoice, setRegionChoice] = useState<string | null>(null);
@@ -243,8 +248,9 @@ export function usePhoneVerification() {
    */
   const normalize = (): PhoneNormalization => toE164(phone, dialCode);
 
-  /** 서버가 "인증이 만료됐다"고 답했을 때 인증 단계를 되돌린다(번호 입력은 남긴다). */
+  /** 서버가 "번호가 인증되지 않았다"고 답했을 때 인증 단계를 처음부터 연다(번호 입력은 남긴다). */
   const expire = () => {
+    setOtpRequired(true);
     setOtpVerified(false);
     setOtpSent(false);
     setCooldownSeconds(0);
@@ -254,6 +260,9 @@ export function usePhoneVerification() {
     phone,
     region,
     countryOptions,
+    otpRequired,
+    /** 번호 인증 때문에 제출을 막지 않아도 되는가. */
+    satisfied: !otpRequired || otpVerified,
     otpSent,
     otpCode,
     otpVerified,
@@ -289,6 +298,7 @@ export function PhoneVerificationFields({ verification }: Readonly<{ verificatio
     phone,
     region,
     countryOptions,
+    otpRequired,
     otpSent,
     otpCode,
     otpVerified,
@@ -333,15 +343,17 @@ export function PhoneVerificationFields({ verification }: Readonly<{ verificatio
             aria-invalid={phoneError || undefined}
             aria-describedby={phoneError ? "phone-hint phone-otp-error" : "phone-hint"}
           />
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={verification.sendOtp}
-            disabled={otpSending || otpVerified || cooldownSeconds > 0 || !phone}
-            style={{ flexShrink: 0, whiteSpace: "nowrap" }}
-          >
-            {sendButtonLabel(verification)}
-          </button>
+          {otpRequired && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={verification.sendOtp}
+              disabled={otpSending || otpVerified || cooldownSeconds > 0 || !phone}
+              style={{ flexShrink: 0, whiteSpace: "nowrap" }}
+            >
+              {sendButtonLabel(verification)}
+            </button>
+          )}
         </div>
         <p id="phone-hint" style={{ color: "var(--color-neutral-700)", fontSize: 12, marginTop: 6 }}>{MESSAGES.phoneHint}</p>
       </div>

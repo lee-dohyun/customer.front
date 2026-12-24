@@ -6,6 +6,7 @@ import { Logo } from "@posselect/ui";
 import { readErrorMessage } from "@/lib/http";
 import { PASSWORD_RULE_HINT, validatePassword } from "@/lib/password";
 import { AgreementChecks, AgreementDialog, useAgreements } from "../components/Agreements";
+import { EmailVerificationFields, useEmailVerification } from "../components/EmailVerification";
 import { PhoneVerificationFields, usePhoneVerification } from "../components/PhoneVerification";
 
 /**
@@ -14,11 +15,9 @@ import { PhoneVerificationFields, usePhoneVerification } from "../components/Pho
  * 훑을 필요가 없다. 서버가 내려주는 문구(검증 실패 등)는 이미 요청 로케일에 맞춰져 있으니
  * 여기 것으로 덮어쓰지 말고 그대로 보여줄 것 — 여기 있는 건 어디까지나 폴백이다.
  *
- * <p>휴대폰 인증·약관 동의 블록의 문구는 그 컴포넌트(app/components)가 갖고 있다.
+ * <p>이메일 인증·휴대폰 번호·약관 동의 블록의 문구는 그 컴포넌트(app/components)가 갖고 있다.
  */
 const MESSAGES = {
-  emailLabel: "이메일",
-  emailPlaceholder: "you@example.com",
   passwordLabel: "비밀번호",
   passwordPlaceholder: PASSWORD_RULE_HINT,
   passwordConfirmLabel: "비밀번호 확인",
@@ -27,6 +26,8 @@ const MESSAGES = {
 
   requiredFieldsMissing: "이름, 이메일, 비밀번호를 모두 입력하세요.",
   passwordMismatch: "비밀번호가 일치하지 않습니다.",
+  emailNotVerified: "이메일 인증을 완료해주세요.",
+  emailVerificationExpired: "이메일 인증이 만료되었습니다. 다시 인증해주세요.",
   phoneNotVerified: "휴대폰 본인 인증을 완료해주세요.",
   phoneVerificationExpired: "휴대폰 인증이 만료되었습니다. 다시 인증해주세요.",
   agreementsRequired: "필수 약관에 동의해주세요.",
@@ -35,8 +36,8 @@ const MESSAGES = {
 
   submit: "가입하기",
   submitting: "가입 처리 중...",
-  doneTitle: "이메일을 확인해주세요",
-  doneBody: (email: string) => `${email}로 인증 메일을 보냈습니다. 메일의 링크를 클릭하면 가입이 완료됩니다.`,
+  doneTitle: "회원가입이 완료되었습니다",
+  doneBody: (email: string) => `${email}로 로그인할 수 있습니다.`,
   goToLogin: "로그인하러 가기",
   haveAccount: "이미 계정이 있으신가요?",
   login: "로그인",
@@ -57,7 +58,8 @@ type SignupField = "email" | "password" | "passwordConfirm" | "name";
  * @returns {JSX.Element} 회원가입 폼 렌더링
  */
 function SignupForm() {
-  const [email, setEmail] = useState("");
+  const emailVerification = useEmailVerification();
+  const { email, token: emailVerificationToken } = emailVerification;
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [name, setName] = useState("");
@@ -97,7 +99,11 @@ function SignupForm() {
       fail(MESSAGES.passwordMismatch, "passwordConfirm");
       return;
     }
-    if (!phoneVerification.otpVerified) {
+    if (!emailVerificationToken) {
+      fail(MESSAGES.emailNotVerified, "email");
+      return;
+    }
+    if (!phoneVerification.satisfied) {
       fail(MESSAGES.phoneNotVerified);
       return;
     }
@@ -120,6 +126,7 @@ function SignupForm() {
           password,
           name,
           phoneNumber: normalized.value,
+          emailVerificationToken,
           marketingOptIn: agreements.agreeMarketing,
         }),
       });
@@ -129,16 +136,26 @@ function SignupForm() {
       }
       if (res.status === 409) {
         const message = await readErrorMessage(res);
-        fail(message ?? MESSAGES.emailTaken, "email");
+        // 문구가 있으면 휴대폰 번호 중복이고, 본문 없는 409 는 이미 가입된 이메일이다.
+        if (message) {
+          fail(message);
+        } else {
+          fail(MESSAGES.emailTaken, "email");
+        }
         return;
       }
       if (res.status === 400) {
         const message = await readErrorMessage(res);
-        // 휴대폰 미인증만 기계 코드로 내려온다(그 외 400은 서버가 번역한 검증 실패 문구).
+        // 이메일·휴대폰 미인증만 기계 코드로 내려온다(그 외 400은 서버가 번역한 검증 실패 문구).
         // 인증 만료일 때만 인증 단계를 되돌리고, 다른 입력 오류로 인증을 날리진 않는다.
+        if (message === "EMAIL_NOT_VERIFIED") {
+          emailVerification.reset();
+          fail(MESSAGES.emailVerificationExpired, "email");
+          return;
+        }
         if (message === "PHONE_NOT_VERIFIED") {
           phoneVerification.expire();
-          fail(MESSAGES.phoneVerificationExpired);
+          fail(phoneVerification.otpRequired ? MESSAGES.phoneVerificationExpired : MESSAGES.phoneNotVerified);
           return;
         }
         fail(message ?? MESSAGES.signupFailed);
@@ -181,19 +198,10 @@ function SignupForm() {
         <h1 className="sr-only">회원가입</h1>
 
         <form onSubmit={handleSubmit}>
-          <div className="field" style={{ marginBottom: 12 }}>
-            <label htmlFor="email">{MESSAGES.emailLabel}</label>
-            <input
-              id="email"
-              type="email"
-              className="input"
-              placeholder={MESSAGES.emailPlaceholder}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              {...errorPropsFor("email")}
-            />
-          </div>
+          <EmailVerificationFields
+            verification={emailVerification}
+            formErrorId={error && errorField === "email" ? "signup-error" : undefined}
+          />
           <div className="field" style={{ marginBottom: 12 }}>
             <label htmlFor="password">{MESSAGES.passwordLabel}</label>
             <input
@@ -242,7 +250,7 @@ function SignupForm() {
 
           {error && <div id="signup-error" role="alert" style={{ color: "var(--color-danger)", fontSize: 13, marginBottom: 16 }}>{error}</div>}
 
-          <button type="submit" className="btn btn-primary btn-block" disabled={!phoneVerification.otpVerified || isSubmitting}>
+          <button type="submit" className="btn btn-primary btn-block" disabled={!emailVerificationToken || !phoneVerification.satisfied || isSubmitting}>
             {isSubmitting ? MESSAGES.submitting : MESSAGES.submit}
           </button>
         </form>
