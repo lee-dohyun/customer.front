@@ -10,26 +10,43 @@ import {
   ORDER_PERIODS,
   orderStatusLabel,
   orderStatusVariant,
+  orderSummaryTitle,
   serverTime,
+  type OrderSummary,
 } from "@/lib/order";
+import { productDetailUrl } from "@/lib/urls";
 
-type Me = { email: string; role: string };
-
-type OrderSummary = {
-  id: number;
-  status: string;
-  totalPrice: number;
-  itemCount: number;
-  createdAt: string;
-  expiresAt?: string | null;
-  cancelReason?: string | null;
+type Me = {
+  email: string;
+  name?: string | null;
+  marketingOptIn?: boolean;
+  phoneNumber?: string | null;
 };
 
 // 주문 목록은 10건씩 더 불러온다(gateway#321).
 const ORDER_PAGE_SIZE = 10;
 
-type WishlistItem = { id: number; productId: number; productName: string };
+type WishlistItem = {
+  id: number;
+  productId: number;
+  productName: string;
+  price?: number;
+  listPrice?: number | null;
+  thumbnailUrl?: string | null;
+  stockQuantity?: number | null;
+  available?: boolean;
+};
 
+/**
+ * 마이페이지(`/mypage`).
+ *
+ * 로그인한 회원의 기본 정보, 회원 등급, 주문내역, 찜 목록을 한 화면에서 조회하고
+ * 내 정보 수정·배송지 관리·내 리뷰·1:1 문의로 이동할 수 있다.
+ *
+ * @author leedohyun
+ * @since 2026-12-25
+ * @see {@link https://github.com/lee-dohyun/customer.front/issues/122}
+ */
 export default function MyPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState("");
@@ -158,16 +175,20 @@ export default function MyPage() {
   };
 
   return (
-    <main style={{ maxWidth: 480, margin: "80px auto", padding: 32 }}>
-      <h1 className="heading-lg">마이페이지 (JWT 활성 상태에서만 진입 가능)</h1>
+    <main style={{ maxWidth: 680, margin: "80px auto", padding: 32 }}>
+      <h1 className="heading-lg">마이페이지</h1>
       {error && <p role="alert" style={{ color: "var(--color-danger)" }}>{error}</p>}
       {me && (
         <>
           <div className="card blueprint elev-sm" style={{ marginBottom: 24 }}>
             <BlueprintCorners />
+            {me.name && <p style={{ margin: 0, fontWeight: 600 }}>{me.name}</p>}
             <p style={{ margin: 0 }}>이메일: {me.email}</p>
-            <p style={{ margin: 0 }}>권한: {me.role}</p>
             <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+              <a href="/profile" className="btn btn-secondary blueprint">
+                <BlueprintCorners />
+                내 정보 수정
+              </a>
               <a href="/mypage/addresses" className="btn btn-secondary blueprint">
                 <BlueprintCorners />
                 배송지 관리
@@ -241,8 +262,8 @@ export default function MyPage() {
                 >
                   <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                     <a href={`/mypage/orders/${order.id}`}>
-                      주문 #{order.id} · {serverTime(order.createdAt).toLocaleDateString()} · 상품{" "}
-                      {order.itemCount}종
+                      주문 #{order.id} · {serverTime(order.createdAt).toLocaleDateString()} ·{" "}
+                      {orderSummaryTitle(order)}
                     </a>
                     {order.status === "CANCELLED" && cancelReasonLabel(order.cancelReason) && (
                       <span className="text-muted" style={{ fontSize: "0.85em" }}>
@@ -271,30 +292,81 @@ export default function MyPage() {
             <p className="text-muted">찜한 상품이 없습니다.</p>
           ) : (
             <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-              {wishlists.map((item) => (
-                <li
-                  key={item.id}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    padding: "12px 0",
-                    borderBottom: "1px solid var(--color-divider)",
-                  }}
-                >
-                  <a href={`${process.env.NEXT_PUBLIC_PRODUCT_FRONT_URL || "http://localhost:3002"}/products/${item.productId}`} style={{ textDecoration: "none", color: "inherit", flex: 1 }}>
-                    <span style={{ fontWeight: 500 }}>{item.productName}</span>
-                  </a>
-                  <button 
-                    onClick={() => removeWishlist(item.productId)}
-                    aria-label={`${item.productName} 삭제`}
-                    className="btn btn-ghost"
-                    style={{ color: "var(--color-danger)", padding: "4px 8px", flexShrink: 0 }}
+              {wishlists.map((item) => {
+                const isSoldOut =
+                  item.available === false ||
+                  (typeof item.stockQuantity === "number" && item.stockQuantity <= 0);
+                const hasPrice = typeof item.price === "number";
+                const hasDiscount =
+                  hasPrice &&
+                  typeof item.listPrice === "number" &&
+                  item.listPrice > item.price!;
+                return (
+                  <li
+                    key={item.id}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 12,
+                      padding: "12px 0",
+                      borderBottom: "1px solid var(--color-divider)",
+                    }}
                   >
-                    삭제
-                  </button>
-                </li>
-              ))}
+                    <a
+                      href={productDetailUrl(item.productId)}
+                      style={{
+                        textDecoration: "none",
+                        color: "inherit",
+                        flex: 1,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 12,
+                        minWidth: 0,
+                      }}
+                    >
+                      {item.thumbnailUrl && (
+                        /* eslint-disable-next-line @next/next/no-img-element -- 외부 상품 CDN 썸네일 URL을 그대로 렌더링한다 */
+                        <img
+                          src={item.thumbnailUrl}
+                          alt=""
+                          style={{
+                            width: 56,
+                            height: 56,
+                            objectFit: "cover",
+                            borderRadius: 4,
+                            flexShrink: 0,
+                          }}
+                        />
+                      )}
+                      <span style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+                        <span style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <span style={{ fontWeight: 500 }}>{item.productName}</span>
+                          {isSoldOut && <Tag variant="neutral">품절</Tag>}
+                        </span>
+                        {hasPrice && (
+                          <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.9em" }}>
+                            {hasDiscount && (
+                              <span className="text-muted" style={{ textDecoration: "line-through" }}>
+                                {item.listPrice!.toLocaleString()}원
+                              </span>
+                            )}
+                            <span>{item.price!.toLocaleString()}원</span>
+                          </span>
+                        )}
+                      </span>
+                    </a>
+                    <button
+                      onClick={() => removeWishlist(item.productId)}
+                      aria-label={`${item.productName} 삭제`}
+                      className="btn btn-ghost"
+                      style={{ color: "var(--color-danger)", padding: "4px 8px", flexShrink: 0 }}
+                    >
+                      삭제
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
           {hasMoreWishlists && (

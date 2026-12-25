@@ -4,6 +4,7 @@ import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Logo } from "@posselect/ui";
 import { safeRedirectUri, withHash } from "@/lib/navigation";
+import { GUEST_ORDER_URL } from "@/lib/urls";
 
 const REMEMBER_ME_KEY = "posselect_remember_me";
 
@@ -168,6 +169,12 @@ function LoginForm() {
           <span>|</span>
           <a href="/signup" style={{ color: "var(--color-text)", fontWeight: 600 }}>
             회원가입
+          </a>
+        </div>
+
+        <div style={{ marginTop: 12, textAlign: "center", fontSize: "12.5px" }}>
+          <a href={GUEST_ORDER_URL} style={{ color: "var(--color-neutral-700)", textDecoration: "underline" }}>
+            비회원 주문조회
           </a>
         </div>
 

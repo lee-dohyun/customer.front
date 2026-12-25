@@ -33,6 +33,104 @@ export const orderStatusVariant: Record<string, "warning" | "success" | "neutral
   REFUNDED: "neutral",
 };
 
+export type OrderSummary = {
+  id: number;
+  status: string;
+  totalPrice: number;
+  itemCount: number;
+  representativeProductName?: string | null;
+  createdAt: string;
+  expiresAt?: string | null;
+  cancelReason?: string | null;
+};
+
+export const refundStatusLabel: Record<string, string> = {
+  COMPLETED: "환불 완료",
+  REQUESTED: "환불 요청",
+  PENDING: "환불 처리 중",
+  FAILED: "환불 실패",
+};
+
+/**
+ * 주문 목록 한 줄에 표시할 상품 요약 문구를 만든다.
+ * order.api 가 `representativeProductName` 을 내려주기 전이나 값이 비어 있을 때도
+ * 기존 `상품 N종` 표기로 안전하게 폴백한다.
+ *
+ * @author leedohyun
+ * @since 2026-12-25
+ * @see {@link https://github.com/lee-dohyun/customer.front/issues/122}
+ */
+export function orderSummaryTitle(order: {
+  representativeProductName?: string | null;
+  itemCount: number;
+}): string {
+  const name = order.representativeProductName?.trim();
+  if (!name) {
+    return `상품 ${order.itemCount}종`;
+  }
+  return order.itemCount > 1 ? `${name} 외 ${order.itemCount - 1}건` : name;
+}
+
+/**
+ * 주문이 아직 결제 가능한 상태(`CREATED` 이고 만료되지 않음)인지 판정한다.
+ * `expiresAt` 이 없으면 만료 전으로 보아 배포 순서와 무관하게 결제 버튼을 노출한다.
+ *
+ * @author leedohyun
+ * @since 2026-12-25
+ * @see {@link https://github.com/lee-dohyun/customer.front/issues/122}
+ */
+export function isPayableOrder(
+  order: { status: string; expiresAt?: string | null },
+  now: Date = new Date(),
+): boolean {
+  if (order.status !== "CREATED") {
+    return false;
+  }
+  if (!order.expiresAt) {
+    return true;
+  }
+  return serverTime(order.expiresAt).getTime() > now.getTime();
+}
+
+/**
+ * 미결제(`CREATED`) 주문의 `expiresAt` 이 현재 시각을 지났는지 판정한다.
+ *
+ * @author leedohyun
+ * @since 2026-12-25
+ * @see {@link https://github.com/lee-dohyun/customer.front/issues/122}
+ */
+export function isOrderPaymentExpired(
+  order: { status: string; expiresAt?: string | null },
+  now: Date = new Date(),
+): boolean {
+  return (
+    order.status === "CREATED" &&
+    Boolean(order.expiresAt) &&
+    serverTime(order.expiresAt!).getTime() <= now.getTime()
+  );
+}
+
+/**
+ * 결제 만료 시각까지 남은 시간을 한국어 안내 문구로 바꾼다. 이미 만료됐으면 null.
+ *
+ * @author leedohyun
+ * @since 2026-12-25
+ * @see {@link https://github.com/lee-dohyun/customer.front/issues/122}
+ */
+export function formatRemainingTime(expiresAt: string, now: Date = new Date()): string | null {
+  const diffMs = serverTime(expiresAt).getTime() - now.getTime();
+  if (diffMs <= 0) {
+    return null;
+  }
+  const totalMinutes = Math.ceil(diffMs / 60000);
+  if (totalMinutes < 60) {
+    return `약 ${totalMinutes}분 남음`;
+  }
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return minutes > 0 ? `약 ${hours}시간 ${minutes}분 남음` : `약 ${hours}시간 남음`;
+}
+
 export const shipmentStatusLabel: Record<string, string> = {
   PREPARING: "출고 준비 중",
   SHIPPED: "배송 중",

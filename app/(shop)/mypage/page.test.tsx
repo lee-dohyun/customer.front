@@ -92,3 +92,110 @@ describe("마이페이지 주문 목록의 자동 취소 안내 (order.api#91)",
     expect(screen.getByText(/주문 #102/)).toBeInTheDocument();
   });
 });
+
+describe("마이페이지 UI/링크 정리 (customer.front#122)", () => {
+  it("디버그 제목과 권한 문구 없이 이름·이메일·내 정보 수정 링크를 보여 준다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/auth/onboarding") return json({ required: false });
+        if (url === "/api/auth/me") {
+          return json({
+            email: "kim@example.com",
+            name: "김고객",
+            marketingOptIn: true,
+            phoneNumber: "010-1111-2222",
+          });
+        }
+        if (url.startsWith("/api/orders/mine")) return json([]);
+        if (url.startsWith("/api/wishlists")) return json({ content: [], last: true });
+        return new Response(null, { status: 404 });
+      }),
+    );
+
+    render(<MyPage />);
+    expect(await screen.findByText("김고객")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^마이페이지$/);
+    expect(screen.queryByText(/JWT 활성 상태/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/권한:/)).not.toBeInTheDocument();
+    expect(screen.getByText("이메일: kim@example.com")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "내 정보 수정" })).toHaveAttribute("href", "/profile");
+    expect(screen.getByRole("main")).toHaveStyle({ maxWidth: "680px" });
+  });
+
+  it("주문 대표상품명과 찜 운영 링크·가격·품절·썸네일을 선택 필드에 따라 표시한다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/auth/onboarding") return json({ required: false });
+        if (url === "/api/auth/me") return json({ email: "kim@example.com" });
+        if (url.startsWith("/api/orders/mine")) {
+          return json([
+            {
+              id: 201,
+              status: "PAID",
+              totalPrice: 30000,
+              itemCount: 3,
+              representativeProductName: "코튼 셔츠",
+              createdAt: "2026-10-14T01:00:00",
+            },
+            {
+              id: 202,
+              status: "PAID",
+              totalPrice: 15000,
+              itemCount: 1,
+              representativeProductName: "데님 팬츠",
+              createdAt: "2026-10-14T01:00:00",
+            },
+            {
+              id: 203,
+              status: "PAID",
+              totalPrice: 10000,
+              itemCount: 2,
+              createdAt: "2026-10-14T01:00:00",
+            },
+          ]);
+        }
+        if (url.startsWith("/api/wishlists")) {
+          return json({
+            content: [
+              {
+                id: 1,
+                productId: 9030,
+                productName: "세럼",
+                price: 18000,
+                listPrice: 24000,
+                thumbnailUrl: "https://cdn.example.com/serum.jpg",
+                stockQuantity: 0,
+                available: false,
+              },
+              {
+                id: 2,
+                productId: 9031,
+                productName: "크림",
+              },
+            ],
+            last: true,
+          });
+        }
+        return new Response(null, { status: 404 });
+      }),
+    );
+
+    render(<MyPage />);
+    expect(await screen.findByText(/코튼 셔츠 외 2건/)).toBeInTheDocument();
+    expect(screen.getByText(/주문 #202 .* 데님 팬츠$/)).toBeInTheDocument();
+    expect(screen.getByText(/주문 #203 .* 상품 2종$/)).toBeInTheDocument();
+
+    const serumLink = screen.getByRole("link", { name: /세럼/ });
+    expect(serumLink).toHaveAttribute("href", "https://product.posselect.com/products/9030");
+    expect(serumLink.getAttribute("href")).not.toContain("localhost:3002");
+    expect(screen.getByText("품절")).toBeInTheDocument();
+    expect(screen.getByText("24,000원")).toBeInTheDocument();
+    expect(screen.getByText("18,000원")).toBeInTheDocument();
+    expect(serumLink.querySelector("img")).toHaveAttribute("src", "https://cdn.example.com/serum.jpg");
+
+    const creamLink = screen.getByRole("link", { name: "크림" });
+    expect(creamLink).toHaveAttribute("href", "https://product.posselect.com/products/9031");
+  });
+});

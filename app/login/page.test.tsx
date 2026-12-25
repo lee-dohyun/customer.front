@@ -51,4 +51,13 @@ describe("로그인 화면 소셜 로그인 인가 URL", () => {
     );
     expect(targetUrl.searchParams.get("state")).toBe("11111111-2222-4333-8444-555555555555");
   });
+
+  it("비회원 주문조회 링크를 product.posselect.com/guest-order 로 제공한다 (customer.front#122)", () => {
+    render(<LoginPage />);
+
+    expect(screen.getByRole("link", { name: "비회원 주문조회" })).toHaveAttribute(
+      "href",
+      "https://product.posselect.com/guest-order",
+    );
+  });
 });

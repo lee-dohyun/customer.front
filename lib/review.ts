@@ -9,6 +9,8 @@
  * @see {@link https://github.com/lee-dohyun/gateway/issues/333}
  */
 
+import { productDetailUrl } from "./urls";
+
 export type ReviewStatus = "VISIBLE" | "HIDDEN" | (string & {});
 
 export type ReviewItem = {
@@ -50,8 +52,7 @@ export function formatStarRating(rating: number): string {
  * @see {@link https://github.com/lee-dohyun/gateway/issues/333}
  */
 export function reviewProductUrl(productId: number): string {
-  const base = process.env.NEXT_PUBLIC_PRODUCT_FRONT_URL || "https://product.posselect.com";
-  return `${base}/products/${productId}`;
+  return productDetailUrl(productId);
 }
 
 /**

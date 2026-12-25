@@ -174,3 +174,152 @@ describe("주문 상세 (gateway#321)", () => {
     expect(screen.queryByText("결제 유효기간 만료로 자동 취소")).not.toBeInTheDocument();
   });
 });
+
+describe("주문 상세 확장 기능 (customer.front#122)", () => {
+  it("주문 상품명 링크와 이 주문으로 1:1 문의하기 링크를 제공한다", async () => {
+    mockOrder(json(base));
+    render(<OrderDetailPage />);
+
+    expect(await screen.findByRole("link", { name: /퓨어原 단백질 트리트먼트/ })).toHaveAttribute(
+      "href",
+      "https://product.posselect.com/products/9030",
+    );
+    expect(screen.getByRole("link", { name: "이 주문으로 1:1 문의하기" })).toHaveAttribute(
+      "href",
+      "/inquiries?orderId=42",
+    );
+  });
+
+  it("미결제(CREATED) 미만료 주문은 결제 기한과 결제하기 버튼을 보여 주고 결제 후 다시 조회한다", async () => {
+    const expiresAt = new Date(Date.now() + 20 * 60 * 1000).toISOString().replace("Z", "");
+    let paid = false;
+    const calls: { url: string; method?: string }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method });
+        if (url === "/api/orders/42/pay" && init?.method === "POST") {
+          paid = true;
+          return json({ ...base, status: "PAID" });
+        }
+        return json({
+          ...base,
+          status: paid ? "PAID" : "CREATED",
+          shipment: null,
+          paidAt: paid ? "2026-12-25T10:00:00" : null,
+          expiresAt: paid ? null : expiresAt,
+        });
+      }),
+    );
+
+    render(<OrderDetailPage />);
+    expect(await screen.findByText(/결제 기한:/)).toBeInTheDocument();
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.click(screen.getByRole("button", { name: "결제하기" }));
+
+    expect(await screen.findByText("결제 완료")).toBeInTheDocument();
+    expect(calls.some((c) => c.url === "/api/orders/42/pay" && c.method === "POST")).toBe(true);
+  });
+
+  it("미결제 주문 결제 실패 시 오류 메시지를 표시한다", async () => {
+    const expiresAt = new Date(Date.now() + 20 * 60 * 1000).toISOString().replace("Z", "");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/orders/42/pay" && init?.method === "POST") {
+          return new Response("재고가 부족하여 결제할 수 없습니다.", { status: 409 });
+        }
+        return json({ ...base, status: "CREATED", shipment: null, paidAt: null, expiresAt });
+      }),
+    );
+
+    render(<OrderDetailPage />);
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.click(await screen.findByRole("button", { name: "결제하기" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("재고가 부족하여 결제할 수 없습니다.");
+  });
+
+  it("만료된 미결제(CREATED) 주문은 결제하기 버튼을 숨기고 만료 안내를 표시한다", async () => {
+    const expiresAt = new Date(Date.now() - 5 * 60 * 1000).toISOString().replace("Z", "");
+    mockOrder(json({ ...base, status: "CREATED", shipment: null, paidAt: null, expiresAt }));
+    render(<OrderDetailPage />);
+
+    expect(await screen.findByText("결제 유효기간이 만료되었습니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "결제하기" })).not.toBeInTheDocument();
+  });
+
+  it("배송 완료 주문의 잔여 수량이 있는 상품만 리뷰 작성 링크를 보여 준다", async () => {
+    mockOrder(
+      json({
+        ...base,
+        status: "DELIVERED",
+        items: [
+          { ...base.items[0], orderItemId: 7, productId: 9030, productName: "작성 가능 상품", quantity: 2, claimedQuantity: 1 },
+          { ...base.items[0], orderItemId: 8, productId: 9031, productName: "전량 취소 상품", quantity: 1, claimedQuantity: 1 },
+        ],
+      }),
+    );
+    render(<OrderDetailPage />);
+
+    const reviewLinks = await screen.findAllByRole("link", { name: "리뷰 작성" });
+    expect(reviewLinks).toHaveLength(1);
+    expect(reviewLinks[0]).toHaveAttribute(
+      "href",
+      "https://product.posselect.com/products/9030#product-reviews-heading",
+    );
+  });
+
+  it("refund 정보가 있으면 환불 내역 카드를 표시한다", async () => {
+    mockOrder(
+      json({
+        ...base,
+        status: "REFUNDED",
+        refund: {
+          amount: 35536,
+          reason: "단순 변심 전체 환불",
+          status: "COMPLETED",
+          refundedAt: "2026-10-16T03:00:00",
+        },
+      }),
+    );
+    render(<OrderDetailPage />);
+
+    expect(await screen.findByText("환불 내역")).toBeInTheDocument();
+    expect(screen.getByText("환불 금액: 35,536원")).toBeInTheDocument();
+    expect(screen.getByText("사유: 단순 변심 전체 환불")).toBeInTheDocument();
+  });
+
+  it("교환 운송장 번호가 있으면 외부 배송 조회 링크 버튼을 표시한다", async () => {
+    mockOrder(
+      json({
+        ...base,
+        status: "DELIVERED",
+        claims: [
+          {
+            id: 12,
+            type: "EXCHANGE",
+            status: "COMPLETED",
+            reasonType: "DEFECTIVE",
+            reasonDetail: null,
+            items: [{ orderItemId: 7, productName: "퓨어原 단백질 트리트먼트", quantity: 1, exchangeOptionLabel: "블랙 / L" }],
+            refundAmount: null,
+            returnShippingFee: null,
+            rejectReason: null,
+            createdAt: "2026-10-16T01:00:00",
+            exchangeCarrier: "CJ대한통운",
+            exchangeTrackingNumber: "987654321098",
+          },
+        ],
+      }),
+    );
+    render(<OrderDetailPage />);
+
+    const link = await screen.findByRole("link", { name: "교환 배송 조회" });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://search.naver.com/search.naver?query=CJ%EB%8C%80%ED%95%9C%ED%86%B5%EC%9A%B4%20987654321098",
+    );
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+});

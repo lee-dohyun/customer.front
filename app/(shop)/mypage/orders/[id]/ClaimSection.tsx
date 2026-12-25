@@ -13,7 +13,7 @@ import {
   RETURN_WINDOW_DAYS,
   type ClaimableItem,
 } from "@/lib/claim";
-import { serverTime } from "@/lib/order";
+import { serverTime, trackingSearchUrl } from "@/lib/order";
 
 export type Claim = {
   id: number;
@@ -164,6 +164,18 @@ export function ClaimSection({ orderId, status, shipment, items, claims, onChang
                 <span style={{ display: "block" }}>
                   교환 상품 발송 · {c.exchangeCarrier} {c.exchangeTrackingNumber}
                 </span>
+              )}
+              {c.exchangeTrackingNumber && (
+                <a
+                  href={trackingSearchUrl(c.exchangeCarrier ?? "", c.exchangeTrackingNumber)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary blueprint"
+                  style={{ marginTop: 6 }}
+                >
+                  <BlueprintCorners />
+                  교환 배송 조회
+                </a>
               )}
               {c.type !== "EXCHANGE" && c.status === "COMPLETED" && c.refundAmount !== null && (
                 <span style={{ display: "block" }}>

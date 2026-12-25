@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { BlueprintCorners, Pagination, Tag } from "@posselect/ui";
 import { readErrorMessage } from "@/lib/http";
 import { serverTime } from "@/lib/order";
@@ -28,7 +29,8 @@ import {
  * @since 2026-12-17
  * @see {@link https://github.com/lee-dohyun/gateway/issues/335}
  */
-export default function MyInquiriesPage() {
+function MyInquiriesContent() {
+  const searchParams = useSearchParams();
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
   const [page, setPage] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
@@ -37,7 +39,12 @@ export default function MyInquiriesPage() {
   const [error, setError] = useState("");
 
   const [category, setCategory] = useState<InquiryCategory>("ORDER");
-  const [orderIdInput, setOrderIdInput] = useState("");
+  const [orderIdInput, setOrderIdInput] = useState(() => {
+    const raw = searchParams.get("orderId");
+    if (!raw) return "";
+    const parsed = parseOptionalOrderId(raw);
+    return parsed.valid && parsed.value !== null ? String(parsed.value) : "";
+  });
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -373,5 +380,23 @@ export default function MyInquiriesPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * 1:1 고객 문의 페이지(`/inquiries`)의 Suspense 래퍼.
+ *
+ * `useSearchParams()`로 `?orderId=` 쿼리를 읽어 주문번호 입력칸을 미리 채우므로,
+ * Next.js 정적/SSR 빌드 안전을 위해 Suspense 경계로 감싼다.
+ *
+ * @author leedohyun
+ * @since 2026-12-25
+ * @see {@link https://github.com/lee-dohyun/customer.front/issues/122}
+ */
+export default function MyInquiriesPage() {
+  return (
+    <Suspense fallback={null}>
+      <MyInquiriesContent />
+    </Suspense>
   );
 }

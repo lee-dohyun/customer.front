@@ -1,5 +1,11 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+
+let mockSearchParams = new URLSearchParams();
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => mockSearchParams,
+}));
+
 import MyInquiriesPage from "./page";
 import type { InquiryItem } from "@/lib/inquiry";
 
@@ -22,6 +28,10 @@ const jsonResponse = (body: unknown, status = 200, headers: Record<string, strin
     status,
     headers: { "Content-Type": "application/json", ...headers },
   });
+
+beforeEach(() => {
+  mockSearchParams = new URLSearchParams();
+});
 
 afterEach(() => {
   cleanup();
@@ -252,5 +262,27 @@ describe("1:1 문의 페이지 (/inquiries, gateway#335)", () => {
     fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
 
     expect(await screen.findByText("재시도 후 문의")).toBeInTheDocument();
+  });
+
+  it("?orderId= 쿼리가 양의 정수이면 주문번호 입력칸을 미리 채운다 (customer.front#122)", async () => {
+    mockSearchParams = new URLSearchParams("orderId=1234");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse([], 200, { "X-Total-Count": "0" })),
+    );
+
+    render(<MyInquiriesPage />);
+    expect(await screen.findByLabelText("주문번호 (선택)")).toHaveValue("1234");
+  });
+
+  it("?orderId= 쿼리가 유효하지 않으면 주문번호 입력칸을 비워 둔다 (customer.front#122)", async () => {
+    mockSearchParams = new URLSearchParams("orderId=abc");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse([], 200, { "X-Total-Count": "0" })),
+    );
+
+    render(<MyInquiriesPage />);
+    expect(await screen.findByLabelText("주문번호 (선택)")).toHaveValue("");
   });
 });

@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { cancelReasonLabel, myOrdersUrl, periodRange, serverTime, trackingSearchUrl } from "./order";
+import {
+  cancelReasonLabel,
+  formatRemainingTime,
+  isOrderPaymentExpired,
+  isPayableOrder,
+  myOrdersUrl,
+  orderSummaryTitle,
+  periodRange,
+  serverTime,
+  trackingSearchUrl,
+} from "./order";
 
 describe("serverTime", () => {
   it("오프셋 없는 order.api 시각은 UTC 로 읽는다 — UTC 15:00 은 한국 다음 날 0시", () => {
@@ -60,5 +70,40 @@ describe("cancelReasonLabel", () => {
     expect(cancelReasonLabel(null)).toBeNull();
     expect(cancelReasonLabel(undefined)).toBeNull();
     expect(cancelReasonLabel("CUSTOMER_REQUEST")).toBeNull();
+  });
+});
+
+describe("orderSummaryTitle (customer.front#122)", () => {
+  it("대표 상품명이 있으면 1건은 상품명만, 여러 건은 '외 N건'으로 표시한다", () => {
+    expect(orderSummaryTitle({ representativeProductName: "코튼 티셔츠", itemCount: 1 })).toBe("코튼 티셔츠");
+    expect(orderSummaryTitle({ representativeProductName: "코튼 티셔츠", itemCount: 3 })).toBe("코튼 티셔츠 외 2건");
+  });
+
+  it("대표 상품명이 없거나 공백이면 기존 '상품 N종'으로 폴백한다", () => {
+    expect(orderSummaryTitle({ representativeProductName: null, itemCount: 2 })).toBe("상품 2종");
+    expect(orderSummaryTitle({ representativeProductName: "   ", itemCount: 4 })).toBe("상품 4종");
+  });
+});
+
+describe("결제 가능 여부·남은 시간 (customer.front#122)", () => {
+  const now = new Date("2026-12-25T10:00:00Z");
+
+  it("CREATED 이고 만료 전이거나 expiresAt 이 없으면 결제 가능하다", () => {
+    expect(isPayableOrder({ status: "CREATED", expiresAt: "2026-12-25T10:25:00" }, now)).toBe(true);
+    expect(isPayableOrder({ status: "CREATED", expiresAt: null }, now)).toBe(true);
+    expect(isOrderPaymentExpired({ status: "CREATED", expiresAt: "2026-12-25T10:25:00" }, now)).toBe(false);
+  });
+
+  it("CREATED 이고 expiresAt 이 지났거나 CREATED 가 아니면 결제 불가다", () => {
+    expect(isPayableOrder({ status: "CREATED", expiresAt: "2026-12-25T09:59:59" }, now)).toBe(false);
+    expect(isOrderPaymentExpired({ status: "CREATED", expiresAt: "2026-12-25T09:59:59" }, now)).toBe(true);
+    expect(isPayableOrder({ status: "PAID", expiresAt: "2026-12-25T11:00:00" }, now)).toBe(false);
+  });
+
+  it("남은 시간을 분·시간 단위로 포맷하고 만료 시 null 을 돌려준다", () => {
+    expect(formatRemainingTime("2026-12-25T10:25:00", now)).toBe("약 25분 남음");
+    expect(formatRemainingTime("2026-12-25T12:15:00", now)).toBe("약 2시간 15분 남음");
+    expect(formatRemainingTime("2026-12-25T12:00:00", now)).toBe("약 2시간 남음");
+    expect(formatRemainingTime("2026-12-25T09:59:00", now)).toBeNull();
   });
 });
