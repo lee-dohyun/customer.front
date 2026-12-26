@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { benefitText, nextGradeText, type MyGrade } from "@/lib/grade";
+import { benefitText, gradeProgressPercent, nextGradeText, type MyGrade } from "@/lib/grade";
 
 const silver: MyGrade = {
   code: "SILVER",
@@ -44,5 +44,33 @@ describe("nextGradeText", () => {
     expect(nextGradeText({ ...silver, amountToNextGrade: null })).toBe(
       "다음 등급은 골드입니다. 남은 금액을 불러오지 못했습니다.",
     );
+  });
+});
+
+describe("gradeProgressPercent", () => {
+  it("실제 구매확정액이 없으면 null 을 반환한다", () => {
+    expect(gradeProgressPercent(silver)).toBeNull();
+    expect(gradeProgressPercent({ ...silver, confirmedSpendAmount: null })).toBeNull();
+  });
+
+  it("현재 등급 기준액과 다음 등급 기준액 사이 비율을 계산한다", () => {
+    expect(
+      gradeProgressPercent({ ...silver, currentMinSpendAmount: 300000, confirmedSpendAmount: 650000 }),
+    ).toBe(50);
+  });
+
+  it("최고 등급이고 구매확정액이 있으면 100 을 반환한다", () => {
+    expect(
+      gradeProgressPercent({ ...silver, nextGrade: null, amountToNextGrade: null, confirmedSpendAmount: 3500000 }),
+    ).toBe(100);
+  });
+
+  it("경계를 0~100 으로 제한한다", () => {
+    expect(
+      gradeProgressPercent({ ...silver, currentMinSpendAmount: 300000, confirmedSpendAmount: 100000 }),
+    ).toBe(0);
+    expect(
+      gradeProgressPercent({ ...silver, currentMinSpendAmount: 300000, confirmedSpendAmount: 2000000 }),
+    ).toBe(100);
   });
 });

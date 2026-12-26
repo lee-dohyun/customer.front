@@ -16,12 +16,13 @@ import {
   shipmentStatusLabel,
   trackingSearchUrl,
 } from "@/lib/order";
-import { productDetailUrl, productReviewUrl } from "@/lib/urls";
+import { CART_URL, productDetailUrl, productReviewUrl } from "@/lib/urls";
 
 type OrderItem = {
   orderItemId: number;
   claimedQuantity: number;
   productId: number;
+  variantId?: number | null;
   productName: string;
   price: number;
   quantity: number;
@@ -109,6 +110,12 @@ export default function OrderDetailPage() {
   const [error, setError] = useState("");
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState("");
+  const [reordering, setReordering] = useState(false);
+  const [reorderResult, setReorderResult] = useState<{
+    message: string;
+    isError: boolean;
+    addedCount: number;
+  } | null>(null);
 
   const load = () =>
     fetch(`/api/orders/${encodeURIComponent(id)}`, { credentials: "include" })
@@ -151,6 +158,71 @@ export default function OrderDetailPage() {
     } finally {
       setPaying(false);
     }
+  };
+
+  const handleReorder = async (targets: OrderItem[]) => {
+    const valid = targets.filter(
+      (item): item is OrderItem & { variantId: number } =>
+        typeof item.variantId === "number" && item.variantId > 0,
+    );
+    if (valid.length === 0) {
+      setReorderResult({
+        message: "장바구니에 다시 담을 수 있는 상품 옵션 정보가 없습니다.",
+        isError: true,
+        addedCount: 0,
+      });
+      return;
+    }
+
+    setReordering(true);
+    setReorderResult(null);
+    let added = 0;
+    const failedNames: string[] = [];
+
+    for (const item of valid) {
+      try {
+        const res = await fetch("/api/cart/items", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ variantId: item.variantId, quantity: item.quantity }),
+        });
+        if (res.ok) {
+          added += 1;
+        } else {
+          failedNames.push(item.productName);
+        }
+      } catch {
+        failedNames.push(item.productName);
+      }
+    }
+
+    if (added > 0) {
+      window.dispatchEvent(new CustomEvent("posselect:cart-change"));
+    }
+
+    const skippedCount = targets.length - valid.length;
+    if (failedNames.length === 0 && skippedCount === 0) {
+      setReorderResult({
+        message: `${added}개 상품을 장바구니에 담았습니다.`,
+        isError: false,
+        addedCount: added,
+      });
+    } else if (added > 0) {
+      const detail = failedNames.length > 0 ? ` (${failedNames.join(", ")} 제외)` : "";
+      setReorderResult({
+        message: `${added}개 담기 완료, ${failedNames.length + skippedCount}개는 담지 못했습니다.${detail}`,
+        isError: false,
+        addedCount: added,
+      });
+    } else {
+      setReorderResult({
+        message: "품절 또는 판매 종료로 장바구니에 담지 못했습니다.",
+        isError: true,
+        addedCount: 0,
+      });
+    }
+    setReordering(false);
   };
 
   const now = new Date();
@@ -215,11 +287,47 @@ export default function OrderDetailPage() {
 
           <section className="card blueprint elev-sm" style={{ marginBottom: 16 }}>
             <BlueprintCorners />
-            <h4 style={{ marginTop: 0 }}>주문 상품</h4>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <h4 style={{ margin: 0 }}>주문 상품</h4>
+              {order.items.some((item) => typeof item.variantId === "number" && item.variantId > 0) && (
+                <button
+                  type="button"
+                  className="btn btn-secondary blueprint"
+                  style={{ padding: "4px 10px", fontSize: 13 }}
+                  disabled={reordering}
+                  onClick={() => handleReorder(order.items)}
+                >
+                  <BlueprintCorners />
+                  {reordering ? "담는 중..." : "전체 다시 담기"}
+                </button>
+              )}
+            </div>
+            {reorderResult && (
+              <p
+                role={reorderResult.isError ? "alert" : "status"}
+                style={{
+                  color: reorderResult.isError ? "var(--color-danger)" : "var(--color-success)",
+                  margin: "0 0 8px",
+                  fontSize: 13.5,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  flexWrap: "wrap",
+                }}
+              >
+                <span>{reorderResult.message}</span>
+                {reorderResult.addedCount > 0 && (
+                  <a href={CART_URL} style={{ color: "var(--color-accent)", textDecoration: "underline" }}>
+                    장바구니로 이동
+                  </a>
+                )}
+              </p>
+            )}
             <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
               {order.items.map((item, i) => {
                 const canReview =
                   order.status === "DELIVERED" && item.quantity - (item.claimedQuantity ?? 0) > 0;
+                const canReorderItem = typeof item.variantId === "number" && item.variantId > 0;
                 return (
                   <li
                     key={`${item.productId}-${i}`}
@@ -238,6 +346,17 @@ export default function OrderDetailPage() {
                       {item.productName} × {item.quantity}
                     </a>
                     <span style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                      {canReorderItem && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          style={{ padding: "2px 8px", fontSize: "0.875em" }}
+                          disabled={reordering}
+                          onClick={() => handleReorder([item])}
+                        >
+                          다시 담기
+                        </button>
+                      )}
                       {canReview && (
                         <a
                           href={productReviewUrl(item.productId)}

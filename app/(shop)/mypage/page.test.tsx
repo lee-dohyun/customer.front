@@ -43,6 +43,7 @@ describe("마이페이지의 가입 마무리 확인 (auth.api#42)", () => {
     expect(await screen.findByText("이메일: social@example.com")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "내 리뷰" })).toHaveAttribute("href", "/reviews");
     expect(screen.getByRole("link", { name: "1:1 문의" })).toHaveAttribute("href", "/inquiries");
+    expect(screen.getByRole("link", { name: "알림함" })).toHaveAttribute("href", "/mypage/notifications");
     expect(replaceLocation).not.toHaveBeenCalled();
   });
 
@@ -197,5 +198,41 @@ describe("마이페이지 UI/링크 정리 (customer.front#122)", () => {
 
     const creamLink = screen.getByRole("link", { name: "크림" });
     expect(creamLink).toHaveAttribute("href", "https://product.posselect.com/products/9031");
+  });
+
+  it("실제 구매확정액과 등급 혜택표가 내려오면 진행바와 혜택표를 표시한다 (gateway#463)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/auth/onboarding") return json({ required: false });
+        if (url === "/api/auth/me") return json({ email: "kim@example.com" });
+        if (url === "/api/auth/me/grade") {
+          return json({
+            code: "SILVER",
+            name: "실버",
+            discountRate: 2,
+            windowMonths: 6,
+            currentMinSpendAmount: 300000,
+            confirmedSpendAmount: 650000,
+            nextGrade: { code: "GOLD", name: "골드", discountRate: 5, minSpendAmount: 1000000 },
+            amountToNextGrade: 350000,
+            grades: [
+              { code: "GENERAL", name: "일반", discountRate: 0, minSpendAmount: 0, sortOrder: 1 },
+              { code: "SILVER", name: "실버", discountRate: 2, minSpendAmount: 300000, sortOrder: 2 },
+              { code: "GOLD", name: "골드", discountRate: 5, minSpendAmount: 1000000, sortOrder: 3 },
+            ],
+          });
+        }
+        if (url.startsWith("/api/orders/mine")) return json([]);
+        if (url.startsWith("/api/wishlists")) return json({ content: [], last: true });
+        return new Response(null, { status: 404 });
+      }),
+    );
+
+    render(<MyPage />);
+    const progressbar = await screen.findByRole("progressbar", { name: "다음 등급 달성 진행률" });
+    expect(progressbar).toHaveAttribute("aria-valuenow", "50");
+    expect(screen.getByRole("table", { name: "회원 등급 혜택표" })).toBeInTheDocument();
+    expect(screen.getByText("실버 (현재)")).toBeInTheDocument();
   });
 });

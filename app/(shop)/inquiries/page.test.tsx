@@ -188,7 +188,11 @@ describe("1:1 문의 페이지 (/inquiries, gateway#335)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "주문번호는 양의 정수로 입력해 주세요.",
     );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(
+      (fetchMock.mock.calls as unknown as [string, ...unknown[]][]).some(
+        (call) => call[0] === "/api/inquiries",
+      ),
+    ).toBe(false);
   });
 
   it("문의 등록 실패 시 서버 에러 메시지를 표시한다", async () => {
@@ -245,7 +249,10 @@ describe("1:1 문의 페이지 (/inquiries, gateway#335)", () => {
 
   it("목록 조회 실패 시 에러 메시지를 표시하고 다시 시도로 재조회한다", async () => {
     let attempt = 0;
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/api/orders/mine?page=0&size=20") {
+        return jsonResponse([]);
+      }
       attempt += 1;
       if (attempt === 1) {
         return jsonResponse({ error: "일시적인 오류입니다." }, 500);
@@ -284,5 +291,73 @@ describe("1:1 문의 페이지 (/inquiries, gateway#335)", () => {
 
     render(<MyInquiriesPage />);
     expect(await screen.findByLabelText("주문번호 (선택)")).toHaveValue("");
+  });
+
+  it("최근 주문 드롭다운에서 주문을 선택하면 주문번호 입력칸이 채워진다 (gateway#463)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/orders/mine?page=0&size=20") {
+          return jsonResponse([
+            {
+              id: 888,
+              status: "PAID",
+              totalPrice: 25000,
+              itemCount: 1,
+              representativeProductName: "코튼 셔츠",
+              createdAt: "2026-12-20T01:00:00",
+            },
+          ]);
+        }
+        return jsonResponse([], 200, { "X-Total-Count": "0" });
+      }),
+    );
+
+    render(<MyInquiriesPage />);
+    const dropdown = await screen.findByLabelText("최근 주문 선택");
+    fireEvent.change(dropdown, { target: { value: "888" } });
+    expect(screen.getByLabelText("주문번호 (선택)")).toHaveValue("888");
+  });
+
+  it("답변 대기(OPEN) 문의를 인라인 수정하고 삭제할 수 있다 (gateway#463)", async () => {
+    const calls: { url: string; method: string; body?: string }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        calls.push({ url, method, body: init?.body ? String(init.body) : undefined });
+        if (url === "/api/orders/mine?page=0&size=20") return jsonResponse([]);
+        if (url === "/api/inquiries/me?page=0&size=20") {
+          return jsonResponse([makeInquiry({ id: 10, status: "OPEN" })], 200, {
+            "X-Total-Count": "1",
+          });
+        }
+        if (url === "/api/inquiries/10" && method === "PUT") {
+          return jsonResponse(makeInquiry({ id: 10, title: "수정된 제목" }));
+        }
+        if (url === "/api/inquiries/10" && method === "DELETE") {
+          return new Response(null, { status: 204 });
+        }
+        return new Response(null, { status: 404 });
+      }),
+    );
+
+    render(<MyInquiriesPage />);
+    expect(await screen.findByText("배송 일정 문의드립니다")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "수정" }));
+    fireEvent.change(screen.getByLabelText("수정 제목"), { target: { value: "수정된 제목" } });
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    await waitFor(() => {
+      expect(calls.some((c) => c.url === "/api/inquiries/10" && c.method === "PUT")).toBe(true);
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "삭제" }));
+    fireEvent.click(await screen.findByRole("button", { name: "삭제하기" }));
+
+    await waitFor(() => {
+      expect(calls.some((c) => c.url === "/api/inquiries/10" && c.method === "DELETE")).toBe(true);
+    });
   });
 });

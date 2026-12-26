@@ -322,4 +322,47 @@ describe("주문 상세 확장 기능 (customer.front#122)", () => {
     );
     expect(link).toHaveAttribute("target", "_blank");
   });
+
+  it("다시 담기 성공과 부분 실패를 처리하고 장바구니 변경 이벤트를 발생시킨다 (gateway#463)", async () => {
+    const dispatched: string[] = [];
+    const listener = () => dispatched.push("posselect:cart-change");
+    window.addEventListener("posselect:cart-change", listener);
+
+    const calls: { url: string; body?: string }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/cart/items" && init?.method === "POST") {
+          const body = String(init.body);
+          calls.push({ url, body });
+          if (body.includes('"variantId":501')) {
+            return json({ items: [] }, 200);
+          }
+          return json({ error: "품절" }, 409);
+        }
+        return json({
+          ...base,
+          status: "DELIVERED",
+          items: [
+            { ...base.items[0], orderItemId: 7, productId: 9030, variantId: 501, productName: "정상 상품", quantity: 1 },
+            { ...base.items[0], orderItemId: 8, productId: 9031, variantId: 502, productName: "품절 상품", quantity: 1 },
+          ],
+        });
+      }),
+    );
+
+    render(<OrderDetailPage />);
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.click(await screen.findByRole("button", { name: "전체 다시 담기" }));
+
+    expect(await screen.findByText(/1개 담기 완료, 1개는 담지 못했습니다/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "장바구니로 이동" })).toHaveAttribute(
+      "href",
+      "https://product.posselect.com/cart",
+    );
+    expect(calls).toHaveLength(2);
+    expect(dispatched).toEqual(["posselect:cart-change"]);
+
+    window.removeEventListener("posselect:cart-change", listener);
+  });
 });
