@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BlueprintCorners, Dialog, Tag } from "@posselect/ui";
+import { PostcodeSearch } from "@/app/components/PostcodeSearch";
 
 type Address = {
   id: number;
@@ -42,6 +43,7 @@ export default function AddressesPage() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [formError, setFormError] = useState("");
+  const address2Ref = useRef<HTMLInputElement>(null);
 
   const load = () => {
     fetch("/api/auth/addresses", { credentials: "include" })
@@ -144,7 +146,7 @@ export default function AddressesPage() {
   return (
     <div style={{ maxWidth: 640, margin: "80px auto", padding: 32 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-        <h2 style={{ margin: 0 }}>배송지 관리</h2>
+        <h1 className="heading-lg" style={{ margin: 0 }}>배송지 관리</h1>
         <button onClick={openCreateForm} className="btn btn-primary blueprint">
           <BlueprintCorners />
           새 배송지 추가
@@ -231,6 +233,7 @@ export default function AddressesPage() {
               <input
                 id="recipientName"
                 type="text"
+                autoComplete="name"
                 className="input"
                 value={form.recipientName}
                 onChange={(e) => setForm({ ...form, recipientName: e.target.value })}
@@ -241,29 +244,29 @@ export default function AddressesPage() {
               <label htmlFor="phoneNumber">연락처</label>
               <input
                 id="phoneNumber"
-                type="text"
+                type="tel"
+                autoComplete="tel"
                 className="input"
                 value={form.phoneNumber}
                 onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })}
                 required
               />
             </div>
-            <div className="field" style={{ marginBottom: 12 }}>
-              <label htmlFor="zipCode">우편번호</label>
-              <input
-                id="zipCode"
-                type="text"
-                className="input"
-                value={form.zipCode}
-                onChange={(e) => setForm({ ...form, zipCode: e.target.value })}
-                required
-              />
-            </div>
+            <PostcodeSearch
+              id="zipCode"
+              value={form.zipCode}
+              onChange={(zipCode) => setForm({ ...form, zipCode })}
+              onSelect={(address) => {
+                setForm({ ...form, ...address });
+                address2Ref.current?.focus();
+              }}
+            />
             <div className="field" style={{ marginBottom: 12 }}>
               <label htmlFor="address1">주소</label>
               <input
                 id="address1"
                 type="text"
+                autoComplete="address-line1"
                 className="input"
                 value={form.address1}
                 onChange={(e) => setForm({ ...form, address1: e.target.value })}
@@ -274,7 +277,9 @@ export default function AddressesPage() {
               <label htmlFor="address2">상세주소 (선택)</label>
               <input
                 id="address2"
+                ref={address2Ref}
                 type="text"
+                autoComplete="address-line2"
                 className="input"
                 value={form.address2}
                 onChange={(e) => setForm({ ...form, address2: e.target.value })}
@@ -294,7 +299,7 @@ export default function AddressesPage() {
               </div>
             )}
             {formError && (
-              <div style={{ color: "var(--color-danger)", marginBottom: 8 }}>{formError}</div>
+              <div role="alert" style={{ color: "var(--color-danger)", marginBottom: 8 }}>{formError}</div>
             )}
           </form>
         </Dialog>

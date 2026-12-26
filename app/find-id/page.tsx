@@ -75,9 +75,12 @@ export default function FindIdPage() {
           <Logo size={24} />
         </div>
 
+        <h1 className="heading-md" style={{ textAlign: "center", marginBottom: maskedEmail ? 8 : 24 }}>
+          {maskedEmail ? "아이디를 찾았습니다" : "아이디 찾기"}
+        </h1>
+
         {maskedEmail ? (
           <div style={{ textAlign: "center" }}>
-            <h2 style={{ marginBottom: 8 }}>아이디를 찾았습니다</h2>
             <p style={{ color: "var(--color-neutral-700)", fontSize: 14, marginBottom: 24 }}>
               가입하신 이메일은 <strong>{maskedEmail}</strong> 입니다.
             </p>
@@ -121,6 +124,7 @@ export default function FindIdPage() {
               <input
                 id="name"
                 type="text"
+                autoComplete="name"
                 className="input"
                 placeholder="가입 시 입력한 이름"
                 value={name}
@@ -150,6 +154,7 @@ export default function FindIdPage() {
                 <input
                   id="joinDate"
                   type="date"
+                  autoComplete="off"
                   className="input"
                   value={joinDate}
                   onChange={(e) => setJoinDate(e.target.value)}
@@ -176,7 +181,7 @@ export default function FindIdPage() {
         )}
 
         <div style={{ display: "flex", justifyContent: "center", gap: 12, fontSize: "12.5px", color: "var(--color-neutral-700)" }}>
-          <a href="/login" style={{ color: "inherit" }}>
+          <a href="/login" style={{ color: "inherit", padding: "4px 0" }}>
             로그인으로 돌아가기
           </a>
         </div>

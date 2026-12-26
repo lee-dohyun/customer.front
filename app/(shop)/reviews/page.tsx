@@ -117,7 +117,7 @@ export default function MyReviewsPage() {
           marginBottom: 24,
         }}
       >
-        <h2 style={{ margin: 0 }}>내 리뷰</h2>
+        <h1 className="heading-lg" style={{ margin: 0 }}>내 리뷰</h1>
         <a href="/mypage" className="btn btn-ghost">
           마이페이지로 돌아가기
         </a>

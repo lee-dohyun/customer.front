@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { BlueprintCorners, Tag } from "@posselect/ui";
+import { BlueprintCorners, Tag, Timeline } from "@posselect/ui";
 import { ClaimSection, type Claim } from "./ClaimSection";
 import {
   cancelReasonLabel,
+  deliveryProgress,
   formatRemainingTime,
   isOrderPaymentExpired,
   isPayableOrder,
@@ -230,21 +231,25 @@ export default function OrderDetailPage() {
   const expiredUnpaid = order ? isOrderPaymentExpired(order, now) : false;
   const remainingText =
     payable && order?.expiresAt ? formatRemainingTime(order.expiresAt, now) : null;
+  const progress = order ? deliveryProgress(order) : null;
 
   return (
-    <div style={{ maxWidth: 640, margin: "80px auto", padding: 32 }}>
-      <a href="/mypage" className="text-muted">
+    // 불러오는 동안 높이를 잡아 둬 주문이 그려질 때 푸터가 화면 안에서 밀리지 않게 한다.
+    <div style={{ maxWidth: 640, margin: "80px auto", padding: 32, minHeight: order || error ? undefined : "100vh" }}>
+      <a href="/mypage" className="text-muted" style={{ display: "inline-block", padding: "4px 0" }}>
         ← 마이페이지
       </a>
+      <h1 className="heading-lg" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        주문 #{id}
+        {order && (
+          <Tag variant={orderStatusVariant[order.status] ?? "neutral"}>
+            {orderStatusLabel[order.status] ?? order.status}
+          </Tag>
+        )}
+      </h1>
       {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
       {order && (
         <>
-          <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            주문 #{order.id}
-            <Tag variant={orderStatusVariant[order.status] ?? "neutral"}>
-              {orderStatusLabel[order.status] ?? order.status}
-            </Tag>
-          </h2>
           <p className="text-muted" style={{ marginTop: 0 }}>
             주문일시 {dateTime(order.createdAt)}
           </p>
@@ -282,6 +287,25 @@ export default function OrderDetailPage() {
                 <BlueprintCorners />
                 {paying ? "결제 처리 중..." : "결제하기"}
               </button>
+            </section>
+          )}
+
+          {progress && (
+            <section className="card blueprint elev-sm" style={{ marginBottom: 16 }}>
+              <BlueprintCorners />
+              <h4 style={{ marginTop: 0 }}>진행 상태</h4>
+              <p style={{ margin: 0 }}>{progress.summary}</p>
+              {progress.steps.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                  <Timeline
+                    steps={progress.steps.map((step) => ({
+                      label: step.label,
+                      status: step.status,
+                      time: step.at ? dateTime(step.at) : undefined,
+                    }))}
+                  />
+                </div>
+              )}
             </section>
           )}
 
@@ -341,7 +365,7 @@ export default function OrderDetailPage() {
                   >
                     <a
                       href={productDetailUrl(item.productId)}
-                      style={{ color: "inherit", textDecoration: "underline", flex: 1 }}
+                      style={{ color: "inherit", textDecoration: "underline", flex: 1, padding: "4px 0" }}
                     >
                       {item.productName} × {item.quantity}
                     </a>

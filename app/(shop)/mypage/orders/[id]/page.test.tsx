@@ -217,7 +217,7 @@ describe("주문 상세 확장 기능 (customer.front#122)", () => {
     const { fireEvent } = await import("@testing-library/react");
     fireEvent.click(screen.getByRole("button", { name: "결제하기" }));
 
-    expect(await screen.findByText("결제 완료")).toBeInTheDocument();
+    expect(await screen.findByText("지금 단계: 결제 완료")).toBeInTheDocument();
     expect(calls.some((c) => c.url === "/api/orders/42/pay" && c.method === "POST")).toBe(true);
   });
 
@@ -364,5 +364,40 @@ describe("주문 상세 확장 기능 (customer.front#122)", () => {
     expect(dispatched).toEqual(["posselect:cart-change"]);
 
     window.removeEventListener("posselect:cart-change", listener);
+  });
+});
+
+describe("배송 진행 단계 (customer.front#118)", () => {
+  it("지금 단계와 API 에 있는 날짜만 보여 주고, 주문 번호가 h1 이다", async () => {
+    mockOrder(json(base));
+    render(<OrderDetailPage />);
+
+    expect(await screen.findByText("지금 단계: 배송 중")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("주문 #42");
+    const step = (label: string) => screen.getByText(label, { selector: ".timeline-label" }).parentElement!;
+    expect(step("결제 완료").querySelector(".timeline-time")).not.toBeNull();
+    expect(step("상품 준비").querySelector(".timeline-time")).toBeNull();
+    expect(step("배송 중").querySelector(".timeline-time")).not.toBeNull();
+    expect(step("배송 완료").querySelector(".timeline-time")).toBeNull();
+  });
+
+  it.each([
+    ["CANCELLED", "취소된 주문입니다."],
+    ["REFUNDED", "환불된 주문입니다."],
+  ])("%s 주문은 단계 대신 그 상태를 보여 준다", async (status, text) => {
+    mockOrder(json({ ...base, status }));
+    render(<OrderDetailPage />);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/지금 단계/)).not.toBeInTheDocument();
+  });
+
+  it("주문을 못 불러와도 h1 이 있다", async () => {
+    mockOrder(new Response(null, { status: 404 }));
+    render(<OrderDetailPage />);
+
+    expect(await screen.findByText("주문을 찾을 수 없습니다.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("주문 #42");
   });
 });
