@@ -236,3 +236,36 @@ describe("마이페이지 UI/링크 정리 (customer.front#122)", () => {
     expect(screen.getByText("실버 (현재)")).toBeInTheDocument();
   });
 });
+
+describe("마이페이지를 불러오는 동안 (posselect-shell#174)", () => {
+  it("응답이 오기 전에는 비어 있다고 말하지 않고, 등급 카드 자리를 잡아 둔다", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/auth/onboarding") return json({ required: false });
+        if (url === "/api/auth/me") return json({ email: "user@example.com" });
+        await gate;
+        if (url.startsWith("/api/orders/mine")) return json([]);
+        if (url.startsWith("/api/wishlists")) return json({ content: [], last: true });
+        return new Response(null, { status: 404 });
+      }),
+    );
+
+    render(<MyPage />);
+    expect(await screen.findByText("회원 등급을 불러오는 중입니다.")).toBeInTheDocument();
+    expect(screen.getByText("주문 내역을 불러오는 중입니다.")).toBeInTheDocument();
+    expect(screen.getByText("찜 목록을 불러오는 중입니다.")).toBeInTheDocument();
+    expect(screen.queryByText("주문 내역이 없습니다.")).not.toBeInTheDocument();
+    expect(screen.queryByText("찜한 상품이 없습니다.")).not.toBeInTheDocument();
+
+    release();
+    expect(await screen.findByText("주문 내역이 없습니다.")).toBeInTheDocument();
+    expect(await screen.findByText("찜한 상품이 없습니다.")).toBeInTheDocument();
+    // 등급을 못 받아오면 자리도 치운다.
+    await waitFor(() => expect(screen.queryByText("회원 등급을 불러오는 중입니다.")).not.toBeInTheDocument());
+  });
+});

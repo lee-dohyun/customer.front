@@ -18,3 +18,7 @@ h2.heading-md { font-size: 25px; }
 posselect-header:not(:defined) { display: block; min-height: 154px; }
 @media (max-width: 768px) { posselect-header:not(:defined) { min-height: 146px; } }
 @media (max-width: 480px) { posselect-header:not(:defined) { min-height: 200px; } }
+
+/* 마이페이지 등급 카드가 오기 전의 자리. 값은 카드의 실제 높이다(posselect-shell#174). */
+.grade-card-loading { min-height: 345px; }
+@media (max-width: 560px) { .grade-card-loading { min-height: 368px; } }
