@@ -2,26 +2,58 @@
 
 import { useState } from "react";
 import { Logo } from "@posselect/ui";
+import { toE164 } from "@/lib/phone";
 
+type FindIdMode = "phone" | "joinDate";
+
+/**
+ * 아이디 찾기 화면(`/find-id`, gateway#463).
+ *
+ * 기본은 휴대폰 번호(`POST /api/auth/find-id` `{ name, phoneNumber }`)이며,
+ * 보조 탭으로 기존 가입일 방식(`{ name, joinDate }`)도 유지한다.
+ */
 export default function FindIdPage() {
+  const [mode, setMode] = useState<FindIdMode>("phone");
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [joinDate, setJoinDate] = useState("");
   const [error, setError] = useState("");
   const [maskedEmail, setMaskedEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setMaskedEmail("");
-    if (!name || !joinDate) {
-      setError("이름과 가입일을 입력하세요.");
+
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError("이름을 입력하세요.");
       return;
     }
+
+    let payload: { name: string; phoneNumber?: string; joinDate?: string };
+    if (mode === "phone") {
+      const normalized = toE164(phone, "82");
+      if (normalized.error) {
+        setError(normalized.error);
+        return;
+      }
+      payload = { name: trimmedName, phoneNumber: normalized.value };
+    } else {
+      if (!joinDate) {
+        setError("이름과 가입일을 입력하세요.");
+        return;
+      }
+      payload = { name: trimmedName, joinDate };
+    }
+
+    setSubmitting(true);
     try {
       const res = await fetch("/api/auth/find-id", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, joinDate }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
         const body = await res.json();
@@ -31,6 +63,8 @@ export default function FindIdPage() {
       }
     } catch {
       setError("아이디 찾기 중 오류가 발생했습니다.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -56,6 +90,35 @@ export default function FindIdPage() {
           </div>
         ) : (
           <form onSubmit={handleSubmit}>
+            <div role="tablist" aria-label="아이디 찾기 방법" style={{ display: "flex", gap: 6, marginBottom: 16 }}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "phone"}
+                className={mode === "phone" ? "btn btn-primary" : "btn btn-ghost"}
+                style={{ flex: 1 }}
+                onClick={() => {
+                  setMode("phone");
+                  setError("");
+                }}
+              >
+                휴대폰 번호로 찾기
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "joinDate"}
+                className={mode === "joinDate" ? "btn btn-primary" : "btn btn-ghost"}
+                style={{ flex: 1 }}
+                onClick={() => {
+                  setMode("joinDate");
+                  setError("");
+                }}
+              >
+                가입일로 찾기
+              </button>
+            </div>
+
             <div className="field" style={{ marginBottom: 12 }}>
               <label htmlFor="name">이름</label>
               <input
@@ -69,25 +132,50 @@ export default function FindIdPage() {
                 required
               />
             </div>
-            <div className="field" style={{ marginBottom: 12 }}>
-              <label htmlFor="joinDate">가입일</label>
-              <input
-                id="joinDate"
-                type="date"
-                autoComplete="off"
-                className="input"
-                value={joinDate}
-                onChange={(e) => setJoinDate(e.target.value)}
-                required
-              />
-            </div>
 
-            {error && (
-              <div role="alert" style={{ color: "var(--color-danger)", fontSize: 13, marginBottom: 16 }}>{error}</div>
+            {mode === "phone" ? (
+              <div className="field" style={{ marginBottom: 12 }}>
+                <label htmlFor="phoneNumber">휴대폰 번호</label>
+                <input
+                  id="phoneNumber"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  className="input"
+                  placeholder="예: 010-1234-5678"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  required
+                />
+              </div>
+            ) : (
+              <div className="field" style={{ marginBottom: 12 }}>
+                <label htmlFor="joinDate">가입일</label>
+                <input
+                  id="joinDate"
+                  type="date"
+                  autoComplete="off"
+                  className="input"
+                  value={joinDate}
+                  onChange={(e) => setJoinDate(e.target.value)}
+                  required
+                />
+              </div>
             )}
 
-            <button type="submit" className="btn btn-primary btn-block" style={{ marginBottom: 16 }}>
-              아이디 찾기
+            {error && (
+              <div role="alert" style={{ color: "var(--color-danger)", fontSize: 13, marginBottom: 16 }}>
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="btn btn-primary btn-block"
+              disabled={submitting}
+              style={{ marginBottom: 16 }}
+            >
+              {submitting ? "조회 중..." : "아이디 찾기"}
             </button>
           </form>
         )}

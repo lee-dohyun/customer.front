@@ -53,4 +53,5 @@ customer-service@leedohyun.com
 ## 변경 이력
 | 날짜 | 변경 | 이슈 |
 |---|---|---|
+| 2026-12-26 | 실제 구매확정액 진행바와 전체 등급 혜택표 추가 | lee-dohyun/gateway#463 |
 | 2026-10-02 | 마이페이지에 회원 등급 칸 추가(처음 작성) | lee-dohyun/gateway#81 |
