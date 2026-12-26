@@ -17,7 +17,7 @@ posselect.com 쇼핑몰의 **회원/계정 프론트엔드**. Next.js 15(App Rou
 | `/mypage`, `/mypage/addresses` | O | 마이페이지, 배송지 목록 |
 | `/profile` | O | 회원정보 수정 |
 
-`app/components/SessionKeepAlive.tsx`가 `(shop)` 레이아웃에서 세션을 갱신한다.
+공통 셸 `header.js`(posselect-shell `src/lib/loginSession.ts`)가 API 요청 전에 로그인을 갱신한다(gateway#445).
 
 ## 데이터를 어떻게 가져오는가
 
