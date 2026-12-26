@@ -73,6 +73,11 @@ export default function MyPage() {
   const [wishlistPage, setWishlistPage] = useState(0);
   const [hasMoreWishlists, setHasMoreWishlists] = useState(false);
   const [initialLoadDone, setInitialLoadDone] = useState(false);
+  // 아직 안 온 것과 와 보니 비어 있는 것을 구분한다. 불러오는 동안 「없습니다」가 보이거나, 늦게 온 카드가
+  // 아래 목록을 밀지 않게 한다(posselect-shell#174).
+  const [gradeLoading, setGradeLoading] = useState(true);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [wishlistsLoading, setWishlistsLoading] = useState(true);
 
   const fetchWishlists = (page: number, append = false) => {
     return fetch(`/api/wishlists?page=${page}&size=10`, { credentials: "include" })
@@ -102,11 +107,12 @@ export default function MyPage() {
     const gradeLoaded = fetch("/api/auth/me/grade", { credentials: "include" })
       .then((res) => (res.ok ? res.json() : null))
       .then(setGrade)
-      .catch(() => setGrade(null));
+      .catch(() => setGrade(null))
+      .finally(() => setGradeLoading(false));
 
-    const ordersLoaded = loadOrders(null, 0);
+    const ordersLoaded = loadOrders(null, 0).finally(() => setOrdersLoading(false));
 
-    const wishlistsLoaded = fetchWishlists(0);
+    const wishlistsLoaded = fetchWishlists(0).finally(() => setWishlistsLoading(false));
 
     // 네 요청은 전부 실패를 스스로 삼키므로(catch) 이 묶음은 거부되지 않는다.
     Promise.all([meLoaded, gradeLoaded, ordersLoaded, wishlistsLoaded]).then(() => setInitialLoadDone(true));
@@ -204,6 +210,9 @@ export default function MyPage() {
                 <BlueprintCorners />
                 알림함
               </a>
+            </div>
+            {/* 계정 버튼은 줄을 나눈다. 한 줄에 섞으면 글꼴이 늦게 올 때 줄 수가 바뀌어 아래가 밀린다. */}
+            <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
               <button onClick={handleLogout} className="btn btn-secondary blueprint">
                 <BlueprintCorners />
                 로그아웃
@@ -218,6 +227,12 @@ export default function MyPage() {
             </div>
           </div>
 
+          {gradeLoading && !grade && (
+            <div className="card blueprint elev-sm grade-card-loading" aria-busy="true" style={{ marginBottom: 24 }}>
+              <BlueprintCorners />
+              <p className="text-muted" style={{ margin: 0 }}>회원 등급을 불러오는 중입니다.</p>
+            </div>
+          )}
           {grade && (() => {
             const progress = gradeProgressPercent(grade);
             return (
@@ -338,7 +353,7 @@ export default function MyPage() {
             ))}
           </div>
           {orders.length === 0 ? (
-            <p className="text-muted">주문 내역이 없습니다.</p>
+            <p className="text-muted">{ordersLoading ? "주문 내역을 불러오는 중입니다." : "주문 내역이 없습니다."}</p>
           ) : (
             <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
               {orders.map((order) => (
@@ -382,7 +397,7 @@ export default function MyPage() {
 
           <h2 id="wishlist" className="heading-md" style={{ marginTop: 32 }}>내 찜 목록</h2>
           {wishlists.length === 0 ? (
-            <p className="text-muted">찜한 상품이 없습니다.</p>
+            <p className="text-muted">{wishlistsLoading ? "찜 목록을 불러오는 중입니다." : "찜한 상품이 없습니다."}</p>
           ) : (
             <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
               {wishlists.map((item) => {
