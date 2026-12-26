@@ -1,12 +1,20 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Logo } from "@posselect/ui";
-import { safeRedirectUri, withHash } from "@/lib/navigation";
+import { replaceLocation, safeRedirectUri, withHash } from "@/lib/navigation";
 import { GUEST_ORDER_URL } from "@/lib/urls";
 
-const REMEMBER_ME_KEY = "posselect_remember_me";
+const RESUMED_AT_KEY = "posselect_login_resumed_at";
+const RESUME_COOLDOWN_MS = 10_000;
+
+/** 방금 이어 준 로그인으로도 되돌아왔다면 다시 시도하지 않는다 — 두 화면을 끝없이 오가지 않게 한다. */
+function canResumeLogin(): boolean {
+  // LOGIN_SESSION 은 auth.api 가 주는 표시용 쿠키다. 로그인 유지 기간 동안만 남아 있다(gateway#445).
+  if (!document.cookie.split("; ").includes("LOGIN_SESSION=1")) return false;
+  return Date.now() - Number(sessionStorage.getItem(RESUMED_AT_KEY) ?? 0) > RESUME_COOLDOWN_MS;
+}
 
 function LoginForm() {
   const [email, setEmail] = useState("");
@@ -17,6 +25,24 @@ function LoginForm() {
   const [resending, setResending] = useState(false);
   const [resent, setResent] = useState(false);
   const searchParams = useSearchParams();
+
+  // 게이트웨이는 액세스 토큰(5분)만 보고 이 화면으로 보낸다. 아직 유지 기간 안이면 묻지 않고 보던 화면으로 돌려보낸다.
+  useEffect(() => {
+    if (!canResumeLogin()) return;
+    let cancelled = false;
+    fetch("/api/auth/refresh", { method: "POST", credentials: "include" })
+      .then((res) => {
+        if (cancelled || !res.ok) return;
+        sessionStorage.setItem(RESUMED_AT_KEY, String(Date.now()));
+        replaceLocation(withHash(safeRedirectUri(searchParams.get("redirect_uri")), window.location.hash));
+      })
+      .catch(() => {
+        // 갱신하지 못하면 로그인 폼을 그대로 쓴다.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,11 +61,6 @@ function LoginForm() {
         body: JSON.stringify({ email, password, rememberMe }),
       });
       if (res.ok) {
-        if (rememberMe) {
-          localStorage.setItem(REMEMBER_ME_KEY, "1");
-        } else {
-          localStorage.removeItem(REMEMBER_ME_KEY);
-        }
         const redirectUri = safeRedirectUri(searchParams.get("redirect_uri"));
         window.location.href = withHash(redirectUri, window.location.hash);
       } else if (res.status === 403) {
@@ -79,7 +100,9 @@ function LoginForm() {
     document.cookie = `oauth_state=${state}; path=/; max-age=300; SameSite=Lax; Secure`;
     const redirectUri = encodeURIComponent(window.location.origin + "/api/auth/callback");
     // Keycloak /userinfo 호출 시 Access Token 에 openid 스코프가 없으면 403 이 반환된다 (customer.front#95).
-    const authUrl = `${keycloakUrl}/realms/customer/protocol/openid-connect/auth?client_id=auth-api-backend&response_type=code&scope=openid%20email%20profile&kc_idp_hint=${provider}&redirect_uri=${redirectUri}&state=${state}`;
+    // 「로그인 상태 유지」는 offline_access 로 요청해야 14일 동안 갱신할 수 있다(gateway#445).
+    const scope = encodeURIComponent(`openid email profile${rememberMe ? " offline_access" : ""}`);
+    const authUrl = `${keycloakUrl}/realms/customer/protocol/openid-connect/auth?client_id=auth-api-backend&response_type=code&scope=${scope}&kc_idp_hint=${provider}&redirect_uri=${redirectUri}&state=${state}`;
     window.location.href = authUrl;
   };
 

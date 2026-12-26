@@ -83,7 +83,6 @@ export default function OnboardingPage() {
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
-    localStorage.removeItem("posselect_remember_me");
     replaceLocation("/login");
   };
 
