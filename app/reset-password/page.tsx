@@ -60,9 +60,12 @@ function ResetPasswordForm() {
           <Logo size={24} />
         </div>
 
+        <h1 className="heading-md" style={{ textAlign: "center", marginBottom: done ? 8 : 24 }}>
+          {done ? "비밀번호가 변경되었습니다" : "비밀번호 재설정"}
+        </h1>
+
         {done ? (
           <div style={{ textAlign: "center" }}>
-            <h2 style={{ marginBottom: 8 }}>비밀번호가 변경되었습니다</h2>
             <a href="/login" className="btn btn-primary btn-block">
               로그인하러 가기
             </a>

@@ -15,6 +15,9 @@ export const PRODUCT_FRONT_URL =
 /** 비회원 주문조회 진입 주소. */
 export const GUEST_ORDER_URL = `${PRODUCT_FRONT_URL}/guest-order`;
 
+/** 장바구니 진입 주소. */
+export const CART_URL = `${PRODUCT_FRONT_URL}/cart`;
+
 /**
  * 상품 상세 페이지 URL을 반환한다.
  *

@@ -137,6 +137,49 @@ export const shipmentStatusLabel: Record<string, string> = {
   DELIVERED: "배송 완료",
 };
 
+export type DeliveryStep = {
+  label: string;
+  status: "done" | "active" | "pending";
+  /** order.api 가 주는 시각. 없으면 null 이고 화면에도 비워 둔다. */
+  at: string | null;
+};
+
+/**
+ * 주문 상세의 배송 진행 단계.
+ *
+ * 문의하지 않고도 어디까지 왔는지 알 수 있게 한다. 상품 준비를 시작한 시각과 주문을 취소한 시각은
+ * order.api 응답에 없어 표시하지 않는다(데이터 부재로 미구현). 결제 대기는 아직 배송 단계가 아니고,
+ * 모르는 상태도 단계를 지어내지 않고 null 을 준다.
+ *
+ * @author leedohyun
+ * @since 2026-12-26
+ * @see {@link https://github.com/lee-dohyun/customer.front/issues/118}
+ */
+export function deliveryProgress(order: {
+  status: string;
+  paidAt: string | null;
+  shipment: { shippedAt: string | null; deliveredAt: string | null } | null;
+}): { summary: string; steps: DeliveryStep[] } | null {
+  if (order.status === "CANCELLED") return { summary: "취소된 주문입니다.", steps: [] };
+  if (order.status === "REFUNDED") return { summary: "환불된 주문입니다.", steps: [] };
+
+  const stages = [
+    { status: "PAID", label: "결제 완료", at: order.paidAt },
+    { status: "PREPARING", label: "상품 준비", at: null },
+    { status: "SHIPPED", label: "배송 중", at: order.shipment?.shippedAt ?? null },
+    { status: "DELIVERED", label: "배송 완료", at: order.shipment?.deliveredAt ?? null },
+  ];
+  const current = stages.findIndex((stage) => stage.status === order.status);
+  if (current < 0) return null;
+  return {
+    summary: `지금 단계: ${stages[current].label}`,
+    steps: stages.map(({ label, at }, i) => {
+      if (i > current) return { label, status: "pending", at: null };
+      return { label, status: i === current ? "active" : "done", at };
+    }),
+  };
+}
+
 /**
  * order.api 의 시각 문자열을 Date 로. order.api 는 파드 시간대(UTC)의 LocalDateTime 을 오프셋 없이
  * 내려 준다("2026-10-04T07:13:28.85"). 그대로 new Date() 에 넣으면 브라우저가 한국 시각으로 읽어

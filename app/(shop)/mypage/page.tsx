@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BlueprintCorners, Tag } from "@posselect/ui";
-import { benefitText, nextGradeText, type MyGrade } from "@/lib/grade";
+import { benefitText, gradeProgressPercent, nextGradeText, type MyGrade } from "@/lib/grade";
 import { replaceLocation } from "@/lib/navigation";
 import {
   cancelReasonLabel,
@@ -200,6 +200,10 @@ export default function MyPage() {
                 <BlueprintCorners />
                 1:1 문의
               </a>
+              <a href="/mypage/notifications" className="btn btn-secondary blueprint">
+                <BlueprintCorners />
+                알림함
+              </a>
               <button onClick={handleLogout} className="btn btn-secondary blueprint">
                 <BlueprintCorners />
                 로그아웃
@@ -214,18 +218,108 @@ export default function MyPage() {
             </div>
           </div>
 
-          {grade && (
-            <div className="card blueprint elev-sm" style={{ marginBottom: 24 }}>
-              <BlueprintCorners />
-              <p style={{ margin: 0 }}>
-                회원 등급: <Tag variant="neutral">{grade.name}</Tag>
-              </p>
-              <p style={{ margin: 0 }}>혜택: {benefitText(grade)}</p>
-              <p className="text-muted" style={{ margin: 0 }}>
-                {nextGradeText(grade)}
-              </p>
-            </div>
-          )}
+          {grade && (() => {
+            const progress = gradeProgressPercent(grade);
+            return (
+              <div className="card blueprint elev-sm" style={{ marginBottom: 24 }}>
+                <BlueprintCorners />
+                <p style={{ margin: 0 }}>
+                  회원 등급: <Tag variant="neutral">{grade.name}</Tag>
+                </p>
+                <p style={{ margin: 0 }}>혜택: {benefitText(grade)}</p>
+                <p className="text-muted" style={{ margin: 0 }}>
+                  {nextGradeText(grade)}
+                </p>
+                {progress !== null && (
+                  <div style={{ marginTop: 12 }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        fontSize: 12.5,
+                        marginBottom: 4,
+                      }}
+                    >
+                      <span>최근 {grade.windowMonths}개월 구매확정액</span>
+                      <strong>
+                        {(grade.confirmedSpendAmount ?? 0).toLocaleString("ko-KR")}원
+                        {grade.nextGrade
+                          ? ` / ${grade.nextGrade.minSpendAmount.toLocaleString("ko-KR")}원`
+                          : ""}
+                      </strong>
+                    </div>
+                    <div
+                      role="progressbar"
+                      aria-label="다음 등급 달성 진행률"
+                      aria-valuenow={progress}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      style={{
+                        width: "100%",
+                        height: 8,
+                        background: "var(--color-divider)",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${progress}%`,
+                          height: "100%",
+                          background: "var(--color-accent)",
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+                {grade.grades && grade.grades.length > 0 && (
+                  <table
+                    aria-label="회원 등급 혜택표"
+                    style={{
+                      width: "100%",
+                      borderCollapse: "collapse",
+                      marginTop: 16,
+                      fontSize: 13,
+                    }}
+                  >
+                    <thead>
+                      <tr style={{ borderBottom: "1px solid var(--color-divider)", textAlign: "left" }}>
+                        <th style={{ padding: "6px 4px" }}>등급</th>
+                        <th style={{ padding: "6px 4px" }}>할인율</th>
+                        <th style={{ padding: "6px 4px", textAlign: "right" }}>기준 구매확정액</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {grade.grades.map((g) => {
+                        const isCurrent = g.code === grade.code;
+                        return (
+                          <tr
+                            key={g.code}
+                            style={{
+                              borderBottom: "1px solid var(--color-divider)",
+                              fontWeight: isCurrent ? 700 : 400,
+                            }}
+                          >
+                            <td style={{ padding: "6px 4px" }}>
+                              {g.name}
+                              {isCurrent ? " (현재)" : ""}
+                            </td>
+                            <td style={{ padding: "6px 4px" }}>
+                              {g.discountRate > 0 ? `${g.discountRate}%` : "-"}
+                            </td>
+                            <td style={{ padding: "6px 4px", textAlign: "right" }}>
+                              {g.minSpendAmount !== null
+                                ? `${g.minSpendAmount.toLocaleString("ko-KR")}원`
+                                : "-"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            );
+          })()}
 
           <h2 className="heading-md" style={{ marginTop: 32 }}>주문내역</h2>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 8 }}>

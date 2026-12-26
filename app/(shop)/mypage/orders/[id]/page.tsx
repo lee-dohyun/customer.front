@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { BlueprintCorners, Tag } from "@posselect/ui";
+import { BlueprintCorners, Tag, Timeline } from "@posselect/ui";
 import { ClaimSection, type Claim } from "./ClaimSection";
 import {
   cancelReasonLabel,
+  deliveryProgress,
   formatRemainingTime,
   isOrderPaymentExpired,
   isPayableOrder,
@@ -16,12 +17,13 @@ import {
   shipmentStatusLabel,
   trackingSearchUrl,
 } from "@/lib/order";
-import { productDetailUrl, productReviewUrl } from "@/lib/urls";
+import { CART_URL, productDetailUrl, productReviewUrl } from "@/lib/urls";
 
 type OrderItem = {
   orderItemId: number;
   claimedQuantity: number;
   productId: number;
+  variantId?: number | null;
   productName: string;
   price: number;
   quantity: number;
@@ -109,6 +111,12 @@ export default function OrderDetailPage() {
   const [error, setError] = useState("");
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState("");
+  const [reordering, setReordering] = useState(false);
+  const [reorderResult, setReorderResult] = useState<{
+    message: string;
+    isError: boolean;
+    addedCount: number;
+  } | null>(null);
 
   const load = () =>
     fetch(`/api/orders/${encodeURIComponent(id)}`, { credentials: "include" })
@@ -153,26 +161,95 @@ export default function OrderDetailPage() {
     }
   };
 
+  const handleReorder = async (targets: OrderItem[]) => {
+    const valid = targets.filter(
+      (item): item is OrderItem & { variantId: number } =>
+        typeof item.variantId === "number" && item.variantId > 0,
+    );
+    if (valid.length === 0) {
+      setReorderResult({
+        message: "장바구니에 다시 담을 수 있는 상품 옵션 정보가 없습니다.",
+        isError: true,
+        addedCount: 0,
+      });
+      return;
+    }
+
+    setReordering(true);
+    setReorderResult(null);
+    let added = 0;
+    const failedNames: string[] = [];
+
+    for (const item of valid) {
+      try {
+        const res = await fetch("/api/cart/items", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ variantId: item.variantId, quantity: item.quantity }),
+        });
+        if (res.ok) {
+          added += 1;
+        } else {
+          failedNames.push(item.productName);
+        }
+      } catch {
+        failedNames.push(item.productName);
+      }
+    }
+
+    if (added > 0) {
+      window.dispatchEvent(new CustomEvent("posselect:cart-change"));
+    }
+
+    const skippedCount = targets.length - valid.length;
+    if (failedNames.length === 0 && skippedCount === 0) {
+      setReorderResult({
+        message: `${added}개 상품을 장바구니에 담았습니다.`,
+        isError: false,
+        addedCount: added,
+      });
+    } else if (added > 0) {
+      const detail = failedNames.length > 0 ? ` (${failedNames.join(", ")} 제외)` : "";
+      setReorderResult({
+        message: `${added}개 담기 완료, ${failedNames.length + skippedCount}개는 담지 못했습니다.${detail}`,
+        isError: false,
+        addedCount: added,
+      });
+    } else {
+      setReorderResult({
+        message: "품절 또는 판매 종료로 장바구니에 담지 못했습니다.",
+        isError: true,
+        addedCount: 0,
+      });
+    }
+    setReordering(false);
+  };
+
   const now = new Date();
   const payable = order ? isPayableOrder(order, now) : false;
   const expiredUnpaid = order ? isOrderPaymentExpired(order, now) : false;
   const remainingText =
     payable && order?.expiresAt ? formatRemainingTime(order.expiresAt, now) : null;
+  const progress = order ? deliveryProgress(order) : null;
 
   return (
-    <div style={{ maxWidth: 640, margin: "80px auto", padding: 32 }}>
-      <a href="/mypage" className="text-muted">
+    // 불러오는 동안 높이를 잡아 둬 주문이 그려질 때 푸터가 화면 안에서 밀리지 않게 한다.
+    <div style={{ maxWidth: 640, margin: "80px auto", padding: 32, minHeight: order || error ? undefined : "100vh" }}>
+      <a href="/mypage" className="text-muted" style={{ display: "inline-block", padding: "4px 0" }}>
         ← 마이페이지
       </a>
+      <h1 className="heading-lg" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        주문 #{id}
+        {order && (
+          <Tag variant={orderStatusVariant[order.status] ?? "neutral"}>
+            {orderStatusLabel[order.status] ?? order.status}
+          </Tag>
+        )}
+      </h1>
       {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
       {order && (
         <>
-          <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            주문 #{order.id}
-            <Tag variant={orderStatusVariant[order.status] ?? "neutral"}>
-              {orderStatusLabel[order.status] ?? order.status}
-            </Tag>
-          </h2>
           <p className="text-muted" style={{ marginTop: 0 }}>
             주문일시 {dateTime(order.createdAt)}
           </p>
@@ -213,13 +290,68 @@ export default function OrderDetailPage() {
             </section>
           )}
 
+          {progress && (
+            <section className="card blueprint elev-sm" style={{ marginBottom: 16 }}>
+              <BlueprintCorners />
+              <h4 style={{ marginTop: 0 }}>진행 상태</h4>
+              <p style={{ margin: 0 }}>{progress.summary}</p>
+              {progress.steps.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                  <Timeline
+                    steps={progress.steps.map((step) => ({
+                      label: step.label,
+                      status: step.status,
+                      time: step.at ? dateTime(step.at) : undefined,
+                    }))}
+                  />
+                </div>
+              )}
+            </section>
+          )}
+
           <section className="card blueprint elev-sm" style={{ marginBottom: 16 }}>
             <BlueprintCorners />
-            <h4 style={{ marginTop: 0 }}>주문 상품</h4>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <h4 style={{ margin: 0 }}>주문 상품</h4>
+              {order.items.some((item) => typeof item.variantId === "number" && item.variantId > 0) && (
+                <button
+                  type="button"
+                  className="btn btn-secondary blueprint"
+                  style={{ padding: "4px 10px", fontSize: 13 }}
+                  disabled={reordering}
+                  onClick={() => handleReorder(order.items)}
+                >
+                  <BlueprintCorners />
+                  {reordering ? "담는 중..." : "전체 다시 담기"}
+                </button>
+              )}
+            </div>
+            {reorderResult && (
+              <p
+                role={reorderResult.isError ? "alert" : "status"}
+                style={{
+                  color: reorderResult.isError ? "var(--color-danger)" : "var(--color-success)",
+                  margin: "0 0 8px",
+                  fontSize: 13.5,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  flexWrap: "wrap",
+                }}
+              >
+                <span>{reorderResult.message}</span>
+                {reorderResult.addedCount > 0 && (
+                  <a href={CART_URL} style={{ color: "var(--color-accent)", textDecoration: "underline" }}>
+                    장바구니로 이동
+                  </a>
+                )}
+              </p>
+            )}
             <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
               {order.items.map((item, i) => {
                 const canReview =
                   order.status === "DELIVERED" && item.quantity - (item.claimedQuantity ?? 0) > 0;
+                const canReorderItem = typeof item.variantId === "number" && item.variantId > 0;
                 return (
                   <li
                     key={`${item.productId}-${i}`}
@@ -233,11 +365,22 @@ export default function OrderDetailPage() {
                   >
                     <a
                       href={productDetailUrl(item.productId)}
-                      style={{ color: "inherit", textDecoration: "underline", flex: 1 }}
+                      style={{ color: "inherit", textDecoration: "underline", flex: 1, padding: "4px 0" }}
                     >
                       {item.productName} × {item.quantity}
                     </a>
                     <span style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                      {canReorderItem && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          style={{ padding: "2px 8px", fontSize: "0.875em" }}
+                          disabled={reordering}
+                          onClick={() => handleReorder([item])}
+                        >
+                          다시 담기
+                        </button>
+                      )}
                       {canReview && (
                         <a
                           href={productReviewUrl(item.productId)}

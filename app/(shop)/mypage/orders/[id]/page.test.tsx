@@ -217,7 +217,7 @@ describe("주문 상세 확장 기능 (customer.front#122)", () => {
     const { fireEvent } = await import("@testing-library/react");
     fireEvent.click(screen.getByRole("button", { name: "결제하기" }));
 
-    expect(await screen.findByText("결제 완료")).toBeInTheDocument();
+    expect(await screen.findByText("지금 단계: 결제 완료")).toBeInTheDocument();
     expect(calls.some((c) => c.url === "/api/orders/42/pay" && c.method === "POST")).toBe(true);
   });
 
@@ -321,5 +321,83 @@ describe("주문 상세 확장 기능 (customer.front#122)", () => {
       "https://search.naver.com/search.naver?query=CJ%EB%8C%80%ED%95%9C%ED%86%B5%EC%9A%B4%20987654321098",
     );
     expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("다시 담기 성공과 부분 실패를 처리하고 장바구니 변경 이벤트를 발생시킨다 (gateway#463)", async () => {
+    const dispatched: string[] = [];
+    const listener = () => dispatched.push("posselect:cart-change");
+    window.addEventListener("posselect:cart-change", listener);
+
+    const calls: { url: string; body?: string }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/cart/items" && init?.method === "POST") {
+          const body = String(init.body);
+          calls.push({ url, body });
+          if (body.includes('"variantId":501')) {
+            return json({ items: [] }, 200);
+          }
+          return json({ error: "품절" }, 409);
+        }
+        return json({
+          ...base,
+          status: "DELIVERED",
+          items: [
+            { ...base.items[0], orderItemId: 7, productId: 9030, variantId: 501, productName: "정상 상품", quantity: 1 },
+            { ...base.items[0], orderItemId: 8, productId: 9031, variantId: 502, productName: "품절 상품", quantity: 1 },
+          ],
+        });
+      }),
+    );
+
+    render(<OrderDetailPage />);
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.click(await screen.findByRole("button", { name: "전체 다시 담기" }));
+
+    expect(await screen.findByText(/1개 담기 완료, 1개는 담지 못했습니다/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "장바구니로 이동" })).toHaveAttribute(
+      "href",
+      "https://product.posselect.com/cart",
+    );
+    expect(calls).toHaveLength(2);
+    expect(dispatched).toEqual(["posselect:cart-change"]);
+
+    window.removeEventListener("posselect:cart-change", listener);
+  });
+});
+
+describe("배송 진행 단계 (customer.front#118)", () => {
+  it("지금 단계와 API 에 있는 날짜만 보여 주고, 주문 번호가 h1 이다", async () => {
+    mockOrder(json(base));
+    render(<OrderDetailPage />);
+
+    expect(await screen.findByText("지금 단계: 배송 중")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("주문 #42");
+    const step = (label: string) => screen.getByText(label, { selector: ".timeline-label" }).parentElement!;
+    expect(step("결제 완료").querySelector(".timeline-time")).not.toBeNull();
+    expect(step("상품 준비").querySelector(".timeline-time")).toBeNull();
+    expect(step("배송 중").querySelector(".timeline-time")).not.toBeNull();
+    expect(step("배송 완료").querySelector(".timeline-time")).toBeNull();
+  });
+
+  it.each([
+    ["CANCELLED", "취소된 주문입니다."],
+    ["REFUNDED", "환불된 주문입니다."],
+  ])("%s 주문은 단계 대신 그 상태를 보여 준다", async (status, text) => {
+    mockOrder(json({ ...base, status }));
+    render(<OrderDetailPage />);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/지금 단계/)).not.toBeInTheDocument();
+  });
+
+  it("주문을 못 불러와도 h1 이 있다", async () => {
+    mockOrder(new Response(null, { status: 404 }));
+    render(<OrderDetailPage />);
+
+    expect(await screen.findByText("주문을 찾을 수 없습니다.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("주문 #42");
   });
 });
