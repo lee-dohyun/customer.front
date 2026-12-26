@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { BlueprintCorners, Logo } from "@posselect/ui";
+
+export const metadata: Metadata = { title: "회원 | PosSelect" };
 
 export default function Home() {
   return (
@@ -8,6 +11,7 @@ export default function Home() {
         <div style={{ marginBottom: 8, display: "flex", justifyContent: "center" }}>
           <Logo size={20} />
         </div>
+        <h1 className="sr-only">PosSelect 회원</h1>
         <p className="text-muted" style={{ marginBottom: 16 }}>
           로그인하거나 새 계정을 만들어보세요.
         </p>

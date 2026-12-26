@@ -174,7 +174,7 @@ function MyInquiriesContent() {
           marginBottom: 24,
         }}
       >
-        <h2 style={{ margin: 0 }}>1:1 문의</h2>
+        <h1 className="heading-lg" style={{ margin: 0 }}>1:1 문의</h1>
         <a href="/mypage" className="btn btn-ghost">
           마이페이지로 돌아가기
         </a>
@@ -395,7 +395,8 @@ function MyInquiriesContent() {
  */
 export default function MyInquiriesPage() {
   return (
-    <Suspense fallback={null}>
+    // 비워 두면 본문이 그려질 때 푸터가 화면 안에서 크게 밀린다.
+    <Suspense fallback={<div style={{ minHeight: "100vh" }} />}>
       <MyInquiriesContent />
     </Suspense>
   );

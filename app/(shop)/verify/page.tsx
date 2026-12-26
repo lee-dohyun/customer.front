@@ -56,11 +56,11 @@ function VerifyContent() {
     <div style={{ maxWidth: 400, margin: "80px auto", padding: 32 }}>
       <div className="card blueprint elev-sm" style={{ textAlign: "center" }}>
         <BlueprintCorners />
-        {status === "verifying" && <p>이메일을 인증하는 중입니다...</p>}
+        {status === "verifying" && <h1 className="heading-md">이메일을 인증하는 중입니다...</h1>}
 
         {status === "success" && (
           <>
-            <h2 style={{ marginBottom: 8 }}>이메일 인증이 완료되었습니다</h2>
+            <h1 className="heading-lg" style={{ marginBottom: 8 }}>이메일 인증이 완료되었습니다</h1>
             <a href="/login" className="btn btn-ghost">
               로그인하러 가기
             </a>
@@ -69,7 +69,7 @@ function VerifyContent() {
 
         {status === "error" && (
           <>
-            <h2 style={{ marginBottom: 8 }}>인증 링크가 유효하지 않습니다</h2>
+            <h1 className="heading-lg" style={{ marginBottom: 8 }}>인증 링크가 유효하지 않습니다</h1>
             <p className="text-muted" style={{ marginBottom: 16 }}>
               링크가 만료되었거나 이미 사용되었을 수 있습니다.
             </p>
