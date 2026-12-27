@@ -136,6 +136,7 @@ export function AgreementChecks({ agreements }: Readonly<{ agreements: Agreement
       </label>
       <label style={itemStyle}>
         <input
+          id="agree-terms"
           type="checkbox"
           checked={agreements.agreeTerms}
           onChange={(e) => agreements.toggleTerms(e.target.checked)}
@@ -147,6 +148,7 @@ export function AgreementChecks({ agreements }: Readonly<{ agreements: Agreement
       </label>
       <label style={itemStyle}>
         <input
+          id="agree-privacy"
           type="checkbox"
           checked={agreements.agreePrivacy}
           onChange={(e) => agreements.togglePrivacy(e.target.checked)}
@@ -158,6 +160,7 @@ export function AgreementChecks({ agreements }: Readonly<{ agreements: Agreement
       </label>
       <label style={itemStyle}>
         <input
+          id="agree-marketing"
           type="checkbox"
           checked={agreements.agreeMarketing}
           onChange={(e) => agreements.toggleMarketing(e.target.checked)}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  evaluatePasswordRules,
   PASSWORD_ERROR_MESSAGES,
   PASSWORD_MIN_LENGTH,
   readPasswordPolicyViolation,
@@ -55,5 +56,35 @@ describe("readPasswordPolicyViolation", () => {
   it("문구가 비어 있으면 화면 기본 문구로 대신한다", async () => {
     const res = json(400, { code: "PASSWORD_POLICY_VIOLATION", rule: "OTHER" });
     expect(await readPasswordPolicyViolation(res)).toBe(PASSWORD_ERROR_MESSAGES.policy);
+  });
+});
+
+describe("evaluatePasswordRules (customer.front#114)", () => {
+  it("빈 비밀번호는 두 규칙 모두 미충족이다", () => {
+    expect(evaluatePasswordRules("", "user@example.com")).toEqual([
+      { id: "length", label: "10자 이상", met: false },
+      { id: "notEmail", label: "이메일과 다른 비밀번호", met: false },
+    ]);
+  });
+
+  it("10자 미만이고 이메일과 다르면 길이만 미충족이다", () => {
+    expect(evaluatePasswordRules("short", "user@example.com")).toEqual([
+      { id: "length", label: "10자 이상", met: false },
+      { id: "notEmail", label: "이메일과 다른 비밀번호", met: true },
+    ]);
+  });
+
+  it("이메일과 같으면 notEmail 규칙이 미충족이다", () => {
+    expect(evaluatePasswordRules("longname@example.com", "LongName@example.com")).toEqual([
+      { id: "length", label: "10자 이상", met: true },
+      { id: "notEmail", label: "이메일과 다른 비밀번호", met: false },
+    ]);
+  });
+
+  it("10자 이상이고 이메일과 다르면 모두 충족이다", () => {
+    expect(evaluatePasswordRules("secure-pass-123", "user@example.com")).toEqual([
+      { id: "length", label: "10자 이상", met: true },
+      { id: "notEmail", label: "이메일과 다른 비밀번호", met: true },
+    ]);
   });
 });

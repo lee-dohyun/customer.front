@@ -16,6 +16,40 @@ export const PASSWORD_ERROR_MESSAGES = {
   policy: "비밀번호가 보안 기준을 충족하지 않습니다. 다른 비밀번호를 입력하세요.",
 } as const;
 
+export type PasswordRuleStatus = {
+  id: "length" | "notEmail";
+  label: string;
+  met: boolean;
+};
+
+/**
+ * 회원가입 비밀번호 입력 중 각 규칙 충족 여부를 실시간으로 계산한다.
+ *
+ * 규칙이 입력칸 placeholder 에만 있으면 입력을 시작하자마자 사라지므로, 상시 노출할 체크리스트에 쓴다.
+ *
+ * @author antigravity
+ * @since 2026-12-27
+ * @see {@link https://github.com/lee-dohyun/customer.front/issues/114}
+ */
+export function evaluatePasswordRules(password: string, email: string): PasswordRuleStatus[] {
+  const normalizedEmail = email.trim().toLowerCase();
+  const notSameAsEmail =
+    password.length > 0 &&
+    (!normalizedEmail || password.trim().toLowerCase() !== normalizedEmail);
+  return [
+    {
+      id: "length",
+      label: `${PASSWORD_MIN_LENGTH}자 이상`,
+      met: password.length >= PASSWORD_MIN_LENGTH,
+    },
+    {
+      id: "notEmail",
+      label: "이메일과 다른 비밀번호",
+      met: notSameAsEmail,
+    },
+  ];
+}
+
 /** 규칙 위반이면 보여 줄 문구, 통과면 null. `email` 은 그 계정의 (바뀔) 이메일. */
 export function validatePassword(password: string, email: string): string | null {
   if (password.length < PASSWORD_MIN_LENGTH) {
