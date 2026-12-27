@@ -17,6 +17,7 @@ import {
   shipmentStatusLabel,
   trackingSearchUrl,
 } from "@/lib/order";
+import { fetchProductThumbnails } from "@/lib/products";
 import { CART_URL, productDetailUrl, productReviewUrl } from "@/lib/urls";
 
 type OrderItem = {
@@ -108,6 +109,7 @@ async function readOrderErrorMessage(res: Response, fallback: string): Promise<s
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [order, setOrder] = useState<OrderDetail | null>(null);
+  const [itemThumbnails, setItemThumbnails] = useState<Record<number, string>>({});
   const [error, setError] = useState("");
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState("");
@@ -128,6 +130,13 @@ export default function OrderDetailPage() {
       .then((data: OrderDetail) => {
         setError("");
         setOrder(data);
+        if (Array.isArray(data.items) && data.items.length > 0) {
+          void fetchProductThumbnails(data.items.map((item) => item.productId)).then((thumbs) => {
+            if (Object.keys(thumbs).length > 0) {
+              setItemThumbnails((prev) => ({ ...prev, ...thumbs }));
+            }
+          });
+        }
       })
       .catch((e: Error) => setError(e.message));
 
@@ -365,9 +374,46 @@ export default function OrderDetailPage() {
                   >
                     <a
                       href={productDetailUrl(item.productId)}
-                      style={{ color: "inherit", textDecoration: "underline", flex: 1, padding: "4px 0" }}
+                      style={{
+                        color: "inherit",
+                        textDecoration: "none",
+                        flex: 1,
+                        minWidth: 0,
+                        padding: "4px 0",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 12,
+                      }}
                     >
-                      {item.productName} × {item.quantity}
+                      {itemThumbnails[item.productId] ? (
+                        /* eslint-disable-next-line @next/next/no-img-element -- 외부 상품 CDN 썸네일 URL을 그대로 렌더링한다 */
+                        <img
+                          src={itemThumbnails[item.productId]}
+                          alt=""
+                          style={{
+                            width: 48,
+                            height: 48,
+                            objectFit: "cover",
+                            borderRadius: 4,
+                            flexShrink: 0,
+                          }}
+                        />
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            width: 48,
+                            height: 48,
+                            borderRadius: 4,
+                            background: "var(--color-neutral-100, #f3f4f6)",
+                            border: "1px solid var(--color-divider)",
+                            flexShrink: 0,
+                          }}
+                        />
+                      )}
+                      <span style={{ textDecoration: "underline" }}>
+                        {item.productName} × {item.quantity}
+                      </span>
                     </a>
                     <span style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
                       {canReorderItem && (

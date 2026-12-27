@@ -93,14 +93,15 @@ describe("주문 상세 (gateway#321)", () => {
           returnShippingFee: 0, rejectReason: null, createdAt: "2026-10-14T01:00:00" }] : [],
       });
     }));
-    vi.stubGlobal("confirm", () => true);
     render(<OrderDetailPage />);
 
     (await screen.findByRole("button", { name: "주문 취소" })).click();
     const select = await screen.findByLabelText("퓨어原 단백질 트리트먼트");
     const { fireEvent } = await import("@testing-library/react");
     fireEvent.change(select, { target: { value: "1" } });
-    screen.getByRole("button", { name: "취소하기" }).click();
+    fireEvent.click(screen.getByRole("button", { name: "취소하기" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("선택한 상품을 취소할까요?");
+    fireEvent.click(screen.getByRole("button", { name: "취소 확정" }));
 
     expect(await screen.findByText("환불 16,268원")).toBeInTheDocument();
     const post = calls.find((c) => c.init?.method === "POST");
@@ -399,5 +400,26 @@ describe("배송 진행 단계 (customer.front#118)", () => {
 
     expect(await screen.findByText("주문을 찾을 수 없습니다.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("주문 #42");
+  });
+
+  it("주문 품목의 상품 썸네일을 배치 조회해 상품 링크 안에 함께 표시한다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/orders/42") return json(base);
+        if (url === "/api/product-summaries?ids=9030") {
+          return json([{ id: 9030, thumbnailUrl: "https://image.posselect.com/treatment.png" }]);
+        }
+        return new Response(null, { status: 404 });
+      }),
+    );
+    render(<OrderDetailPage />);
+
+    const { waitFor } = await import("@testing-library/react");
+    const link = await screen.findByRole("link", { name: /퓨어原 단백질 트리트먼트/ });
+    expect(link).toHaveAttribute("href", "https://product.posselect.com/products/9030");
+    await waitFor(() =>
+      expect(link.querySelector("img")).toHaveAttribute("src", "https://image.posselect.com/treatment.png"),
+    );
   });
 });
