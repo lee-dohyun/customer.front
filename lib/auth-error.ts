@@ -72,3 +72,33 @@ export function resolveAuthError(
 
   return AUTH_ERROR_MAP.oauth_error;
 }
+
+/** 네트워크 단절 등으로 fetch 가 거부됐을 때 로그인 화면에 띄우는 안내 문구. */
+export const LOGIN_NETWORK_ERROR_MESSAGE =
+  "네트워크 연결이 불안정해 로그인하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해주세요.";
+
+/**
+ * 이메일·비밀번호 로그인 실패 응답(`status`, 서버 `error` 코드)을 사용자 행동 안내 문구로 바꾼다.
+ *
+ * 요청 과다(429)나 서버 장애(502/503/504)를 「이메일 또는 비밀번호가 올바르지 않습니다」로 잘못
+ * 알리면 사용자가 맞는 비밀번호를 계속 고치며 막히므로, 상황·원인·다음 행동을 구분해 알려 준다.
+ *
+ * @author antigravity
+ * @since 2026-12-27
+ * @see {@link https://github.com/lee-dohyun/customer.front/issues/113}
+ */
+export function resolveLoginErrorMessage(status: number, errorCode?: string | null): string {
+  if (status === 429) {
+    return "로그인 시도가 너무 많습니다. 잠시 후(약 1분 뒤) 다시 시도해주세요.";
+  }
+  if (status === 502 || status === 503 || status === 504 || status >= 500) {
+    return "일시적으로 로그인 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.";
+  }
+  if (status === 403) {
+    if (errorCode === "EMAIL_NOT_VERIFIED") {
+      return "이메일 인증이 완료되지 않았습니다. 가입 시 받은 메일을 확인해주세요.";
+    }
+    return "로그인할 수 없습니다. 계정 상태를 확인하거나 고객센터로 문의해주세요.";
+  }
+  return "이메일 또는 비밀번호가 올바르지 않습니다. 다시 확인하거나 비밀번호 찾기를 이용해주세요.";
+}

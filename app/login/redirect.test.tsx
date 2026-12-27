@@ -19,7 +19,7 @@ describe("로그인 성공 뒤 이동 주소", () => {
     query.value = redirectUri === null ? "" : `redirect_uri=${encodeURIComponent(redirectUri)}`;
     window.location.hash = hash;
     render(<LoginPage />);
-    fireEvent.change(screen.getByLabelText("아이디"), { target: { value: "user@example.com" } });
+    fireEvent.change(screen.getByLabelText("이메일"), { target: { value: "user@example.com" } });
     fireEvent.change(screen.getByLabelText("비밀번호"), { target: { value: "password" } });
     fireEvent.click(screen.getByRole("button", { name: "로그인" }));
     await waitFor(() => expect(window.location.href).not.toBe(LOGIN_URL));

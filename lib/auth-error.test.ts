@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { resolveAuthError, type AuthErrorReason } from "./auth-error";
+import {
+  LOGIN_NETWORK_ERROR_MESSAGE,
+  resolveAuthError,
+  resolveLoginErrorMessage,
+  type AuthErrorReason,
+} from "./auth-error";
 
 describe("resolveAuthError", () => {
   const cases: Array<{ reason: AuthErrorReason; expectedTitle: string }> = [
@@ -44,5 +49,30 @@ describe("resolveAuthError", () => {
   it("배열 형태 쿼리 파라미터에서는 첫 번째 값을 해석한다", () => {
     const info = resolveAuthError(["invalid_state", "access_denied"]);
     expect(info.code).toBe("invalid_state");
+  });
+});
+
+describe("resolveLoginErrorMessage (customer.front#113)", () => {
+  it("429 는 요청 과다 안내를 반환한다", () => {
+    expect(resolveLoginErrorMessage(429)).toContain("너무 많습니다");
+  });
+
+  it("502/503/504 는 일시적인 서버 연결 오류 안내를 반환한다", () => {
+    for (const status of [502, 503, 504]) {
+      expect(resolveLoginErrorMessage(status)).toContain("로그인 서버에 연결할 수 없습니다");
+    }
+  });
+
+  it("403 은 이메일 미인증 코드와 일반 거부를 구분한다", () => {
+    expect(resolveLoginErrorMessage(403, "EMAIL_NOT_VERIFIED")).toContain("이메일 인증");
+    expect(resolveLoginErrorMessage(403, "OTHER")).toContain("로그인할 수 없습니다");
+  });
+
+  it("401 은 자격증명 확인 안내를 반환한다", () => {
+    expect(resolveLoginErrorMessage(401)).toContain("이메일 또는 비밀번호가 올바르지 않습니다");
+  });
+
+  it("네트워크 오류 상수가 비어 있지 않다", () => {
+    expect(LOGIN_NETWORK_ERROR_MESSAGE).toContain("네트워크");
   });
 });

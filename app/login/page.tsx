@@ -3,6 +3,8 @@
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Logo } from "@posselect/ui";
+import { PasswordInput } from "@/app/components/PasswordInput";
+import { LOGIN_NETWORK_ERROR_MESSAGE, resolveLoginErrorMessage } from "@/lib/auth-error";
 import { replaceLocation, safeRedirectUri, withHash } from "@/lib/navigation";
 import { GUEST_ORDER_URL } from "@/lib/urls";
 
@@ -16,10 +18,21 @@ function canResumeLogin(): boolean {
   return Date.now() - Number(sessionStorage.getItem(RESUMED_AT_KEY) ?? 0) > RESUME_COOLDOWN_MS;
 }
 
+/**
+ * 이메일·비밀번호 및 간편 로그인 폼.
+ *
+ * auth.api 는 이메일을 계정 아이디로 사용하므로 입력 라벨·형식·자동완성을 실제 규칙에 맞춘다.
+ * 429·503·네트워크 오류를 자격증명 오류와 구분해 안내하고, 전송 중 중복 제출을 막는다.
+ *
+ * @author antigravity
+ * @since 2026-12-27
+ * @see {@link https://github.com/lee-dohyun/customer.front/issues/113}
+ */
 function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [needsVerification, setNeedsVerification] = useState(false);
   const [resending, setResending] = useState(false);
@@ -46,36 +59,44 @@ function LoginForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError("");
     setNeedsVerification(false);
     setResent(false);
-    if (!email || !password) {
-      setError("아이디와 비밀번호를 입력하세요.");
+    if (!email.trim() || !password) {
+      setError("이메일과 비밀번호를 입력하세요.");
       return;
     }
+    setSubmitting(true);
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ email, password, rememberMe }),
+        body: JSON.stringify({ email: email.trim(), password, rememberMe }),
       });
       if (res.ok) {
         const redirectUri = safeRedirectUri(searchParams.get("redirect_uri"));
         window.location.href = withHash(redirectUri, window.location.hash);
-      } else if (res.status === 403) {
-        const body = await res.json().catch(() => null);
-        if (body?.error === "EMAIL_NOT_VERIFIED") {
-          setNeedsVerification(true);
-          setError("이메일 인증이 완료되지 않았습니다. 가입 시 받은 메일을 확인해주세요.");
-        } else {
-          setError("로그인할 수 없습니다.");
-        }
-      } else {
-        setError("이메일 또는 비밀번호가 올바르지 않습니다.");
+        return;
       }
-    } catch {
-      setError("로그인 중 오류가 발생했습니다.");
+      const body = await res.json().catch(() => null);
+      const errorCode =
+        body && typeof body === "object" && typeof (body as { error?: unknown }).error === "string"
+          ? (body as { error: string }).error
+          : null;
+      if (res.status === 403 && errorCode === "EMAIL_NOT_VERIFIED") {
+        setNeedsVerification(true);
+      }
+      setError(resolveLoginErrorMessage(res.status, errorCode));
+    } catch (err) {
+      if (err instanceof TypeError) {
+        setError(LOGIN_NETWORK_ERROR_MESSAGE);
+      } else {
+        setError("로그인 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -121,12 +142,14 @@ function LoginForm() {
 
         <form onSubmit={handleSubmit}>
           <div className="field" style={{ marginBottom: 12 }}>
-            <label htmlFor="email">아이디</label>
+            <label htmlFor="email">이메일</label>
             <input
               id="email"
               type="email"
+              inputMode="email"
+              autoComplete="username"
               className="input"
-              placeholder="이메일 또는 아이디"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -134,12 +157,10 @@ function LoginForm() {
             />
           </div>
           <div className="field" style={{ marginBottom: 12 }}>
-            <label htmlFor="password">비밀번호</label>
-            <input
+            <PasswordInput
               id="password"
-              type="password"
-              className="input"
-              placeholder="••••••••"
+              label="비밀번호"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -170,14 +191,20 @@ function LoginForm() {
                 className="btn btn-secondary btn-block"
                 onClick={handleResend}
                 disabled={resending}
-                style={{ marginBottom: 16 }}
+                style={{ marginBottom: 16, minHeight: 48 }}
               >
                 {resending ? "발송 중..." : "인증 메일 다시 받기"}
               </button>
             ))}
 
-          <button type="submit" className="btn btn-primary btn-block" style={{ marginBottom: 16 }}>
-            로그인
+          <button
+            type="submit"
+            className="btn btn-primary btn-block"
+            disabled={submitting}
+            aria-busy={submitting || undefined}
+            style={{ marginBottom: 16, minHeight: 48 }}
+          >
+            {submitting ? "로그인 중..." : "로그인"}
           </button>
         </form>
 
@@ -212,37 +239,45 @@ function LoginForm() {
           끝났지만, 카카오 콘솔에서 이메일(account_email) 동의항목이 "권한 없음"이라
           email이 null로 넘어오고, Keycloak이 그 경우 first broker login 플로우를
           강제 재실행하면서(KC-SERVICES0020) 잘못된 경로로 빠져 로그인이 완료되지 않는다.
-          비즈 앱 전환(사업자등록 없이 본인인증만으로 가능) 후 이메일 동의항목을 켜면
-          재개 가능 — 상세 원인/재개 절차는 이슈 참고.
+          네이버 로그인: 아직 네이버 개발자 콘솔에 앱 등록 전(customer.front#2) — Keycloak IdP도 미등록.
+          사용 불가 버튼이 활성 버튼처럼 보이지 않도록 흐리게 처리하고 "준비 중"을 명시한다.
         */}
-        <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
-          <button
-            type="button"
-            aria-label="카카오 로그인"
-            disabled
-            style={{ width: 48, height: 48, border: "1px solid var(--color-divider)", borderRadius: "50%", background: "#FEE500", color: "#1d1f20", cursor: "not-allowed" }}
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style={{ margin: "0 auto" }}>
-              <path d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7-.2.7-1 3.5-1 3.7 0 0 2.6-1.7 3.6-2.4.9.1 1.8.2 2.7.2 5.5 0 10-3.6 10-8s-4.5-8-10-8z"></path>
-            </svg>
-          </button>
-          {/* 네이버 로그인: 아직 네이버 개발자 콘솔에 앱 등록 전(customer.front#2) — Keycloak IdP도 미등록 */}
-          <button
-            type="button"
-            aria-label="네이버 로그인"
-            disabled
-            style={{ width: 48, height: 48, border: "1px solid var(--color-divider)", borderRadius: "50%", background: "#03C75A", color: "#ffffff", cursor: "not-allowed", fontWeight: 800, fontSize: 15 }}
-          >
-            N
-          </button>
-          <button
-            type="button"
-            aria-label="구글 로그인"
-            onClick={() => handleSocialLogin("google")}
-            style={{ width: 48, height: 48, border: "1px solid var(--color-divider)", borderRadius: "50%", background: "#ffffff", color: "var(--color-text)", cursor: "pointer", fontWeight: 700, fontSize: 15 }}
-          >
-            G
-          </button>
+        <div style={{ display: "flex", gap: 16, justifyContent: "center", alignItems: "flex-start" }}>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+            <button
+              type="button"
+              aria-label="카카오 로그인 (준비 중)"
+              disabled
+              style={{ width: 48, height: 48, border: "1px dashed var(--color-divider)", borderRadius: "50%", background: "#FEE500", color: "#1d1f20", cursor: "not-allowed", opacity: 0.45 }}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style={{ margin: "0 auto" }}>
+                <path d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7-.2.7-1 3.5-1 3.7 0 0 2.6-1.7 3.6-2.4.9.1 1.8.2 2.7.2 5.5 0 10-3.6 10-8s-4.5-8-10-8z"></path>
+              </svg>
+            </button>
+            <span style={{ fontSize: 11, color: "var(--color-neutral-700)" }}>준비 중</span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+            <button
+              type="button"
+              aria-label="네이버 로그인 (준비 중)"
+              disabled
+              style={{ width: 48, height: 48, border: "1px dashed var(--color-divider)", borderRadius: "50%", background: "#03C75A", color: "#ffffff", cursor: "not-allowed", fontWeight: 800, fontSize: 15, opacity: 0.45 }}
+            >
+              N
+            </button>
+            <span style={{ fontSize: 11, color: "var(--color-neutral-700)" }}>준비 중</span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+            <button
+              type="button"
+              aria-label="구글 로그인"
+              onClick={() => handleSocialLogin("google")}
+              style={{ width: 48, height: 48, border: "1px solid var(--color-divider)", borderRadius: "50%", background: "#ffffff", color: "var(--color-text)", cursor: "pointer", fontWeight: 700, fontSize: 15 }}
+            >
+              G
+            </button>
+            <span style={{ fontSize: 11, color: "var(--color-neutral-700)" }}>Google</span>
+          </div>
         </div>
       </div>
     </main>

@@ -134,3 +134,75 @@ describe("액세스 토큰만 만료돼 로그인 화면으로 온 회원 (gatew
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 });
+
+describe("로그인 화면 UX 개선 (customer.front#113)", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+    document.cookie = "LOGIN_SESSION=; path=/; max-age=0";
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("이메일/비밀번호 입력칸의 라벨·autocomplete·비밀번호 보기 버튼과 준비 중 간편 로그인을 표시한다", () => {
+    render(<LoginPage />);
+    const emailInput = screen.getByLabelText("이메일");
+    const passwordInput = screen.getByLabelText("비밀번호");
+
+    expect(emailInput).toHaveAttribute("type", "email");
+    expect(emailInput).toHaveAttribute("autocomplete", "username");
+    expect(passwordInput).toHaveAttribute("type", "password");
+    expect(passwordInput).toHaveAttribute("autocomplete", "current-password");
+    expect(passwordInput).not.toHaveAttribute("placeholder");
+
+    fireEvent.click(screen.getByRole("button", { name: "비밀번호 보기" }));
+    expect(passwordInput).toHaveAttribute("type", "text");
+
+    expect(screen.getByRole("button", { name: "카카오 로그인 (준비 중)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "네이버 로그인 (준비 중)" })).toBeDisabled();
+    expect(screen.getAllByText("준비 중")).toHaveLength(2);
+  });
+
+  it("429·503·네트워크 오류에 각각 구분된 안내 문구를 보여 준다", async () => {
+    const cases: Array<{ mock: () => Promise<Response>; expected: string }> = [
+      { mock: async () => new Response(null, { status: 429 }), expected: "너무 많습니다" },
+      { mock: async () => new Response(null, { status: 503 }), expected: "로그인 서버에 연결할 수 없습니다" },
+      { mock: async () => { throw new TypeError("Failed to fetch"); }, expected: "네트워크 연결이 불안정" },
+    ];
+
+    for (const c of cases) {
+      cleanup();
+      fetchMock.mockImplementationOnce(c.mock);
+      render(<LoginPage />);
+      fireEvent.change(screen.getByLabelText("이메일"), { target: { value: "user@example.com" } });
+      fireEvent.change(screen.getByLabelText("비밀번호"), { target: { value: "secret1234" } });
+      fireEvent.click(screen.getByRole("button", { name: "로그인" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(c.expected);
+    }
+  });
+
+  it("전송 중에는 버튼을 비활성화하고 진행 상태를 표시해 중복 제출을 막는다", async () => {
+    let resolveLogin: (res: Response) => void = () => {};
+    fetchMock.mockImplementation(
+      () => new Promise<Response>((resolve) => { resolveLogin = resolve; }),
+    );
+    render(<LoginPage />);
+    fireEvent.change(screen.getByLabelText("이메일"), { target: { value: "user@example.com" } });
+    fireEvent.change(screen.getByLabelText("비밀번호"), { target: { value: "secret1234" } });
+
+    const submit = screen.getByRole("button", { name: "로그인" });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+
+    expect(await screen.findByRole("button", { name: "로그인 중..." })).toBeDisabled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    resolveLogin(new Response(null, { status: 401 }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("이메일 또는 비밀번호가 올바르지 않습니다");
+  });
+});
