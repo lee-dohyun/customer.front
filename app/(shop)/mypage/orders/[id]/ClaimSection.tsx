@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { BlueprintCorners, Tag } from "@posselect/ui";
+import { BlueprintCorners, Dialog, Tag } from "@posselect/ui";
 import {
   available,
   claimMode,
@@ -78,6 +78,7 @@ export function ClaimSection({ orderId, status, shipment, items, claims, onChang
   const [detail, setDetail] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   // 한 번 연 신청 폼의 재시도(응답 유실·중복 클릭)는 같은 키로 보낸다 — order.api 가 처음 신청을 돌려준다.
   const idempotencyKey = useRef<string | null>(null);
 
@@ -99,15 +100,13 @@ export function ClaimSection({ orderId, status, shipment, items, claims, onChang
     }
   };
 
-  const submit = async () => {
+  const performSubmit = async () => {
     if (!kind) return;
     const body = claimRequestBody(kind, picked, reason, detail, exchangePick);
     if (!body) {
       setError(kind === "EXCHANGE" ? "교환할 상품의 수량과 옵션을 골라주세요." : "신청할 상품과 수량을 골라주세요.");
       return;
     }
-    const isCancel = kind === "CANCEL" || kind === "UNPAID_CANCEL";
-    if (isCancel && !window.confirm("선택한 상품을 취소할까요? 결제한 경우 바로 환불됩니다.")) return;
     setSubmitting(true);
     setError("");
     try {
@@ -123,6 +122,7 @@ export function ClaimSection({ orderId, status, shipment, items, claims, onChang
         setError(text && !text.startsWith("{") ? text : "신청하지 못했습니다. 잠시 후 다시 시도해주세요.");
         return;
       }
+      setConfirmingCancel(false);
       setKind(null);
       onChanged();
     } catch {
@@ -130,6 +130,21 @@ export function ClaimSection({ orderId, status, shipment, items, claims, onChang
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const submit = async () => {
+    if (!kind) return;
+    const body = claimRequestBody(kind, picked, reason, detail, exchangePick);
+    if (!body) {
+      setError(kind === "EXCHANGE" ? "교환할 상품의 수량과 옵션을 골라주세요." : "신청할 상품과 수량을 골라주세요.");
+      return;
+    }
+    const isCancel = kind === "CANCEL" || kind === "UNPAID_CANCEL";
+    if (isCancel) {
+      setConfirmingCancel(true);
+      return;
+    }
+    await performSubmit();
   };
 
   const submitLabel: Record<Kind, string> = {
@@ -288,6 +303,30 @@ export function ClaimSection({ orderId, status, shipment, items, claims, onChang
             <button onClick={() => setKind(null)} className="btn btn-ghost">닫기</button>
           </div>
         </div>
+      )}
+      {confirmingCancel && (
+        <Dialog
+          title="주문 취소 확인"
+          onClose={() => setConfirmingCancel(false)}
+          actions={
+            <>
+              <button type="button" onClick={() => setConfirmingCancel(false)} className="btn btn-ghost">
+                닫기
+              </button>
+              <button
+                type="button"
+                onClick={() => void performSubmit()}
+                disabled={submitting}
+                className="btn btn-primary"
+                style={{ background: "var(--color-danger)", borderColor: "var(--color-danger)", color: "#ffffff" }}
+              >
+                {submitting ? "취소 중..." : "취소 확정"}
+              </button>
+            </>
+          }
+        >
+          <p style={{ margin: 0 }}>선택한 상품을 취소할까요? 결제한 경우 바로 환불됩니다.</p>
+        </Dialog>
       )}
     </section>
   );

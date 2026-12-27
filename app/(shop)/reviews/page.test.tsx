@@ -84,7 +84,7 @@ describe("내 리뷰 페이지 (/reviews, gateway#333)", () => {
     expect(screen.getAllByText("숨김 처리됨")).toHaveLength(1);
   });
 
-  it("삭제 확인 후 DELETE /api/reviews/{id}를 호출해 목록에서 제거한다", async () => {
+  it("삭제 확인 창에서 확인 후 DELETE /api/reviews/{id}를 호출해 목록에서 제거한다", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/reviews/me?page=0&size=20") {
         return jsonResponse(
@@ -102,7 +102,6 @@ describe("내 리뷰 페이지 (/reviews, gateway#333)", () => {
       return new Response(null, { status: 404 });
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("confirm", vi.fn(() => true));
 
     render(<MyReviewsPage />);
 
@@ -110,6 +109,11 @@ describe("내 리뷰 페이지 (/reviews, gateway#333)", () => {
 
     const deleteButtons = screen.getAllByRole("button", { name: "삭제" });
     fireEvent.click(deleteButtons[0]);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("작성한 리뷰를 삭제하시겠습니까?");
+    const confirmButtons = screen.getAllByRole("button", { name: "삭제" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
 
     await waitFor(() => {
       expect(screen.queryByText("첫 번째 리뷰")).not.toBeInTheDocument();
@@ -121,18 +125,21 @@ describe("내 리뷰 페이지 (/reviews, gateway#333)", () => {
     });
   });
 
-  it("삭제 확인을 취소하면 DELETE 요청을 보내지 않는다", async () => {
+  it("삭제 확인 창에서 취소를 누르면 DELETE 요청을 보내지 않는다", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse([makeReview({ id: 101, content: "유지될 리뷰" })], 200, { "X-Total-Count": "1" }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("confirm", vi.fn(() => false));
 
     render(<MyReviewsPage />);
 
     expect(await screen.findByText("유지될 리뷰")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "삭제" }));
 
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText("유지될 리뷰")).toBeInTheDocument();
   });

@@ -43,6 +43,8 @@ export default function AddressesPage() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [formError, setFormError] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<Address | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const address2Ref = useRef<HTMLInputElement>(null);
 
   const load = () => {
@@ -119,15 +121,23 @@ export default function AddressesPage() {
   };
 
   const handleDelete = async (address: Address) => {
-    if (!confirm("이 배송지를 삭제하시겠습니까?")) return;
-    const res = await fetch(`/api/auth/addresses/${address.id}`, {
-      method: "DELETE",
-      credentials: "include",
-    });
-    if (res.ok) {
-      load();
-    } else {
+    setDeleting(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/auth/addresses/${address.id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (res.ok) {
+        setPendingDelete(null);
+        load();
+      } else {
+        setError("배송지 삭제에 실패했습니다.");
+      }
+    } catch {
       setError("배송지 삭제에 실패했습니다.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -187,7 +197,8 @@ export default function AddressesPage() {
                     수정
                   </button>
                   <button
-                    onClick={() => handleDelete(address)}
+                    type="button"
+                    onClick={() => setPendingDelete(address)}
                     className="btn btn-ghost"
                     style={{ color: "var(--color-danger)" }}
                   >
@@ -302,6 +313,32 @@ export default function AddressesPage() {
               <div role="alert" style={{ color: "var(--color-danger)", marginBottom: 8 }}>{formError}</div>
             )}
           </form>
+        </Dialog>
+      )}
+      {pendingDelete && (
+        <Dialog
+          title="배송지 삭제"
+          onClose={() => setPendingDelete(null)}
+          actions={
+            <>
+              <button type="button" onClick={() => setPendingDelete(null)} className="btn btn-ghost">
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDelete(pendingDelete)}
+                disabled={deleting}
+                className="btn btn-primary"
+                style={{ background: "var(--color-danger)", borderColor: "var(--color-danger)", color: "#ffffff" }}
+              >
+                {deleting ? "삭제 중..." : "삭제"}
+              </button>
+            </>
+          }
+        >
+          <p style={{ margin: 0 }}>
+            「{pendingDelete.label || pendingDelete.recipientName}」 배송지를 삭제하시겠습니까?
+          </p>
         </Dialog>
       )}
     </div>

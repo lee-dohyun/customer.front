@@ -289,9 +289,22 @@ export default function ProfilePage() {
               }}
             />
           </section>
-          <section className="card blueprint elev-sm">
+          <section className="card blueprint elev-sm" style={{ marginBottom: 16 }}>
             <BlueprintCorners />
             <PasswordForm email={me.email} />
+          </section>
+          <section className="card blueprint elev-sm" style={{ textAlign: "center" }}>
+            <BlueprintCorners />
+            <p className="text-muted" style={{ margin: "0 0 8px", fontSize: 13 }}>
+              더 이상 PosSelect 를 이용하지 않으시나요?
+            </p>
+            <a
+              href="/mypage/withdraw"
+              className="btn btn-ghost"
+              style={{ color: "var(--color-danger)", minHeight: 44 }}
+            >
+              회원 탈퇴
+            </a>
           </section>
         </>
       )}

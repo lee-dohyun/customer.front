@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BlueprintCorners, Pagination, Tag } from "@posselect/ui";
+import { BlueprintCorners, Dialog, Pagination, Tag } from "@posselect/ui";
 import { readErrorMessage } from "@/lib/http";
 import { serverTime } from "@/lib/order";
 import {
@@ -31,6 +31,7 @@ export default function MyReviewsPage() {
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ReviewItem | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,9 +82,6 @@ export default function MyReviewsPage() {
   };
 
   const handleDelete = async (review: ReviewItem) => {
-    if (!confirm("이 리뷰를 삭제하시겠습니까?")) {
-      return;
-    }
     setDeletingId(review.id);
     setActionError("");
     try {
@@ -92,6 +90,7 @@ export default function MyReviewsPage() {
         credentials: "include",
       });
       if (res.ok) {
+        setPendingDelete(null);
         setReviews((prev) => prev.filter((item) => item.id !== review.id));
         setTotalCount((prev) => Math.max(0, prev - 1));
       } else {
@@ -206,7 +205,7 @@ export default function MyReviewsPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => void handleDelete(review)}
+                  onClick={() => setPendingDelete(review)}
                   disabled={deletingId === review.id}
                   className="btn btn-ghost"
                   style={{ color: "var(--color-danger)" }}
@@ -227,6 +226,32 @@ export default function MyReviewsPage() {
             onPageChange={handlePageChange}
           />
         </div>
+      )}
+      {pendingDelete && (
+        <Dialog
+          title="리뷰 삭제"
+          onClose={() => setPendingDelete(null)}
+          actions={
+            <>
+              <button type="button" onClick={() => setPendingDelete(null)} className="btn btn-ghost">
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDelete(pendingDelete)}
+                disabled={deletingId === pendingDelete.id}
+                className="btn btn-primary"
+                style={{ background: "var(--color-danger)", borderColor: "var(--color-danger)", color: "#ffffff" }}
+              >
+                {deletingId === pendingDelete.id ? "삭제 중..." : "삭제"}
+              </button>
+            </>
+          }
+        >
+          <p style={{ margin: 0 }}>
+            작성한 리뷰를 삭제하시겠습니까? 삭제한 리뷰는 되돌릴 수 없습니다.
+          </p>
+        </Dialog>
       )}
     </div>
   );

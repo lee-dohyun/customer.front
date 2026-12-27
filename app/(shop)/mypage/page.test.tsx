@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import MyPage from "./page";
 import { replaceLocation } from "@/lib/navigation";
 
@@ -267,5 +267,126 @@ describe("마이페이지를 불러오는 동안 (posselect-shell#174)", () => {
     expect(await screen.findByText("찜한 상품이 없습니다.")).toBeInTheDocument();
     // 등급을 못 받아오면 자리도 치운다.
     await waitFor(() => expect(screen.queryByText("회원 등급을 불러오는 중입니다.")).not.toBeInTheDocument());
+  });
+});
+
+describe("마이페이지 주문 썸네일·찜 바로 담기·즉시 삭제+되돌리기·탈퇴 분리 (customer.front#115, #116)", () => {
+  it("주문 대표 상품 사진과 찜 목록 6개 섹션 링크를 표시하고 탈퇴 버튼은 보이지 않는다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/auth/onboarding") return json({ required: false });
+        if (url === "/api/auth/me") return json({ email: "kim@example.com" });
+        if (url.startsWith("/api/orders/mine")) {
+          return json([
+            {
+              id: 301,
+              status: "PAID",
+              totalPrice: 25000,
+              itemCount: 2,
+              representativeProductName: "니트 스웨터",
+              createdAt: "2026-10-14T01:00:00",
+            },
+          ]);
+        }
+        if (url === "/api/orders/301") {
+          return json({ id: 301, items: [{ productId: 501 }] });
+        }
+        if (url === "/api/product-summaries?ids=501") {
+          return json([{ id: 501, thumbnailUrl: "https://image.posselect.com/sweater.png" }]);
+        }
+        if (url.startsWith("/api/wishlists")) return json({ content: [], last: true });
+        return new Response(null, { status: 404 });
+      }),
+    );
+
+    const { container } = render(<MyPage />);
+    expect(await screen.findByText(/니트 스웨터 외 1건/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(container.querySelector('img[src="https://image.posselect.com/sweater.png"]')).toBeInTheDocument(),
+    );
+
+    expect(screen.getByRole("link", { name: "주문내역" })).toHaveAttribute("href", "#orders");
+    expect(screen.getByRole("link", { name: "찜 목록" })).toHaveAttribute("href", "#wishlist");
+    expect(screen.getByRole("link", { name: "배송지 관리" })).toHaveAttribute("href", "/mypage/addresses");
+    expect(screen.getByRole("link", { name: "1:1 문의" })).toHaveAttribute("href", "/inquiries");
+    expect(screen.getByRole("link", { name: "내 리뷰" })).toHaveAttribute("href", "/reviews");
+    expect(screen.getByRole("link", { name: "내 정보 수정" })).toHaveAttribute("href", "/profile");
+    expect(screen.queryByRole("button", { name: "회원 탈퇴" })).not.toBeInTheDocument();
+  });
+
+  it("찜 목록에서 단일 옵션 상품은 장바구니에 바로 담고 품절 상품은 비활성화한다", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/auth/onboarding") return json({ required: false });
+      if (url === "/api/auth/me") return json({ email: "kim@example.com" });
+      if (url.startsWith("/api/orders/mine")) return json([]);
+      if (url.startsWith("/api/wishlists")) {
+        return json({
+          content: [
+            { id: 1, productId: 10, productName: "머그컵", price: 9000, stockQuantity: 5, available: true },
+            { id: 2, productId: 11, productName: "품절 텀블러", price: 12000, stockQuantity: 0, available: false },
+          ],
+          last: true,
+        });
+      }
+      if (url === "/api/product-info/10") {
+        return json({ id: 10, stockQuantity: 5, variants: [{ id: 1001, active: true, stockQuantity: 5 }] });
+      }
+      if (url === "/api/cart/items" && init?.method === "POST") {
+        return json({ items: [] });
+      }
+      return new Response(null, { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<MyPage />);
+    expect(await screen.findByText("머그컵")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "품절 텀블러 품절" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "머그컵 장바구니 담기" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("장바구니에 담았습니다.");
+    expect(screen.getByRole("link", { name: "장바구니로 이동" })).toHaveAttribute(
+      "href",
+      "https://product.posselect.com/cart",
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/cart/items",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ variantId: 1001, quantity: 1 }),
+      }),
+    );
+  });
+
+  it("찜 삭제는 확인 창 없이 바로 삭제되고 되돌리기로 복원할 수 있다", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/auth/onboarding") return json({ required: false });
+      if (url === "/api/auth/me") return json({ email: "kim@example.com" });
+      if (url.startsWith("/api/orders/mine")) return json([]);
+      if (url.startsWith("/api/wishlists") && !init?.method) {
+        return json({
+          content: [{ id: 1, productId: 20, productName: "노트북 거치대", price: 32000, available: true }],
+          last: true,
+        });
+      }
+      if (url === "/api/wishlists/20" && init?.method === "DELETE") {
+        return new Response(null, { status: 200 });
+      }
+      if (url === "/api/wishlists?productId=20" && init?.method === "POST") {
+        return json(99);
+      }
+      return new Response(null, { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<MyPage />);
+    expect(await screen.findByText("노트북 거치대")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "노트북 거치대 삭제" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("찜 목록에서 삭제했습니다.");
+    expect(screen.queryByRole("link", { name: /노트북 거치대/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+    expect(await screen.findByRole("link", { name: /노트북 거치대/ })).toBeInTheDocument();
   });
 });
