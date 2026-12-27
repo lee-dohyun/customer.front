@@ -25,12 +25,14 @@ posselect-header:not(:defined) { display: block; min-height: 154px; }
 
 /* 비밀번호 입력칸 안 오른쪽의 눈 아이콘 버튼(PasswordInput). */
 .password-input { position: relative; }
-.password-input .input { min-height: 48px; padding-right: 52px; }
+.password-input .input { padding-right: 48px; } /* 높이는 다른 입력칸과 같게 둔다(#130) */
 .password-input .input::-ms-reveal { display: none; } /* Edge 기본 눈 아이콘과 겹치지 않게 */
 .password-toggle {
-  position: absolute; top: 0; right: 0; width: 48px; height: 100%;
+  position: absolute; top: 0; right: 0; width: 44px; height: 100%;
   display: flex; align-items: center; justify-content: center;
   padding: 0; border: 0; background: transparent; color: var(--color-neutral-700); cursor: pointer;
 }
+/* 칸 높이(36px)보다 누르는 영역을 위아래 4px 씩 넓혀 44px 로 만든다. */
+.password-toggle::after { content: ""; position: absolute; inset: -4px 0; }
 .password-toggle:hover { color: var(--color-text); }
-.password-toggle:focus-visible { outline-offset: -4px; }
+.password-toggle:focus-visible { outline-offset: -3px; }
