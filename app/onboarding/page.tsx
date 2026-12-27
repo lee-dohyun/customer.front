@@ -151,11 +151,15 @@ export default function OnboardingPage() {
         </div>
 
         {status === "checking" && (
-          <p style={{ color: "var(--color-neutral-700)", fontSize: 14, textAlign: "center" }}>{MESSAGES.checking}</p>
+          <>
+            <h1 className="sr-only">{MESSAGES.title}</h1>
+            <p style={{ color: "var(--color-neutral-700)", fontSize: 14, textAlign: "center" }}>{MESSAGES.checking}</p>
+          </>
         )}
 
         {status === "failed" && (
           <div style={{ textAlign: "center" }}>
+            <h1 className="sr-only">{MESSAGES.title}</h1>
             <p style={{ color: "var(--color-danger)", fontSize: 14, marginBottom: 24 }}>{MESSAGES.statusFailed}</p>
             <a href="/mypage" className="btn btn-secondary btn-block">
               {MESSAGES.goToMypage}
@@ -165,7 +169,7 @@ export default function OnboardingPage() {
 
         {status === "required" && (
           <>
-            <h2 style={{ marginBottom: 8, textAlign: "center" }}>{MESSAGES.title}</h2>
+            <h1 className="heading-lg" style={{ marginBottom: 8, textAlign: "center" }}>{MESSAGES.title}</h1>
             <p style={{ color: "var(--color-neutral-700)", fontSize: 14, marginBottom: 24 }}>{MESSAGES.intro}</p>
 
             <form onSubmit={handleSubmit}>

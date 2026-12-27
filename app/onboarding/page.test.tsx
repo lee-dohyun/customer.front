@@ -70,8 +70,17 @@ describe("가입 마무리(/onboarding)", () => {
     mockAuthApi({ status: new Response(null, { status: 404 }) });
     render(<OnboardingPage />);
     expect(await screen.findByText("가입 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(replaceLocation).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("휴대폰 번호")).not.toBeInTheDocument();
+  });
+
+  it("가입 마무리 폼 화면에 h1 이 정확히 1개 있다 (customer.front#121)", async () => {
+    mockAuthApi({ status: json({ required: true }) });
+    render(<OnboardingPage />);
+    await screen.findByLabelText("휴대폰 번호");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1, name: "가입 마무리" })).toBeInTheDocument();
   });
 
   it("번호가 비어 있거나 형식이 틀리면 요청을 보내지 않는다", async () => {
