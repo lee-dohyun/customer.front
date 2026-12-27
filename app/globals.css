@@ -22,3 +22,15 @@ posselect-header:not(:defined) { display: block; min-height: 154px; }
 /* 마이페이지 등급 카드가 오기 전의 자리. 값은 카드의 실제 높이다(posselect-shell#174). */
 .grade-card-loading { min-height: 345px; }
 @media (max-width: 560px) { .grade-card-loading { min-height: 368px; } }
+
+/* 비밀번호 입력칸 안 오른쪽의 눈 아이콘 버튼(PasswordInput). */
+.password-input { position: relative; }
+.password-input .input { min-height: 48px; padding-right: 52px; }
+.password-input .input::-ms-reveal { display: none; } /* Edge 기본 눈 아이콘과 겹치지 않게 */
+.password-toggle {
+  position: absolute; top: 0; right: 0; width: 48px; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0; border: 0; background: transparent; color: var(--color-neutral-700); cursor: pointer;
+}
+.password-toggle:hover { color: var(--color-text); }
+.password-toggle:focus-visible { outline-offset: -4px; }
